@@ -1,0 +1,532 @@
+const ADMIN_EDGE_FUNCTION = "create-user";
+const EDGE_REQUEST_TIMEOUT_MS = 15000;
+let adminUsers = [];
+
+function generateRandomPassword(length = 10) {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#";
+  let out = "";
+  for (let i = 0; i < length; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+function getSupabaseProjectUrl() {
+  if (typeof SUPABASE_URL === "string" && SUPABASE_URL.trim()) {
+    return SUPABASE_URL.trim().replace(/\/+$/, "");
+  }
+  if (sb?.supabaseUrl) {
+    return String(sb.supabaseUrl).trim().replace(/\/+$/, "");
+  }
+  return "";
+}
+
+function getSupabaseAnonKey() {
+  if (typeof SUPABASE_ANON_KEY === "string" && SUPABASE_ANON_KEY.trim()) {
+    return SUPABASE_ANON_KEY.trim();
+  }
+  return "";
+}
+
+async function getValidAccessToken() {
+  const { data: sessionData, error } = await sb.auth.getSession();
+  if (!error && sessionData?.session?.access_token) {
+    return sessionData.session.access_token;
+  }
+
+  const { data: refreshed } = await sb.auth.refreshSession();
+  return refreshed?.session?.access_token || "";
+}
+
+async function invokeCreateUserEdge(payload) {
+  const accessToken = await getValidAccessToken();
+  if (!accessToken) {
+    throw new Error("Session login habis. Logout lalu login ulang.");
+  }
+
+  const baseUrl = getSupabaseProjectUrl();
+  const anonKey = getSupabaseAnonKey();
+  if (!baseUrl) {
+    throw new Error("SUPABASE_URL kosong di config.js.");
+  }
+
+  const endpoint = `${baseUrl}/functions/v1/${ADMIN_EDGE_FUNCTION}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), EDGE_REQUEST_TIMEOUT_MS);
+
+  try {
+    const headers = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    };
+    if (anonKey) {
+      headers.apikey = anonKey;
+    }
+
+    const res = await fetch(endpoint, {
+      method: "POST",
+      mode: "cors",
+      signal: controller.signal,
+      headers,
+      body: JSON.stringify(payload),
+    });
+
+    const rawText = await res.text();
+    let parsed = null;
+    try {
+      parsed = rawText ? JSON.parse(rawText) : null;
+    } catch (_) {}
+
+    if (!res.ok) {
+      const detail =
+        parsed?.error ||
+        parsed?.message ||
+        parsed?.msg ||
+        rawText ||
+        `HTTP ${res.status}`;
+      throw new Error(`${detail} (HTTP ${res.status})`);
+    }
+
+    if (parsed?.error) {
+      throw new Error(parsed.error);
+    }
+
+    return parsed || { ok: true };
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      throw new Error(
+        `Timeout (${EDGE_REQUEST_TIMEOUT_MS / 1000}s) saat memanggil ${ADMIN_EDGE_FUNCTION}.`,
+      );
+    }
+    const msg = String(err?.message || err);
+    if (/failed to fetch|networkerror|load failed/i.test(msg)) {
+      throw new Error(
+        "Gagal terhubung ke Edge Function (CORS/Shields/DNS). Cek Logs & Settings create-user.",
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function openAdminPanel() {
+  if (AppState.currentProfile?.role !== "admin") {
+    alert("Akses khusus admin.");
+    return;
+  }
+
+  AppState.activeSection = "admin-section";
+  setActiveNav("btn-admin-panel");
+  showSection("admin-section");
+  document.getElementById("admin-user-data")?.classList.add("hidden");
+  await loadAdminUsers();
+}
+
+async function loadAdminUsers() {
+  const tbody = document.getElementById("admin-users-tbody");
+  if (!tbody) return;
+
+  const { data, error } = await sb
+    .from("profiles")
+    .select("id, username, role, created_at")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    tbody.innerHTML = `<tr><td colspan="6" class="text-red">Gagal load akun: ${escapeHtml(error.message)}</td></tr>`;
+    return;
+  }
+
+  adminUsers = data || [];
+  renderAdminUsers();
+}
+
+function renderAdminUsers() {
+  const tbody = document.getElementById("admin-users-tbody");
+  if (!tbody) return;
+
+  const keyword = (document.getElementById("admin-search")?.value || "").trim().toLowerCase();
+  const users = adminUsers.filter((u) =>
+    String(u.username || "").toLowerCase().includes(keyword),
+  );
+
+  if (!users.length) {
+    tbody.innerHTML = `<tr><td colspan="6" class="muted">Akun tidak ditemukan.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = users
+    .map((u) => {
+      const cleanUser = String(u.username || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]/g, "");
+      const email = `${cleanUser}@jgrp.local`;
+      const created = u.created_at ? formatTxDateTime(u.created_at) : "-";
+      const isSelf = u.id === AppState.currentProfile?.id;
+      const actions = isSelf
+        ? `<span class="muted">Akun kamu</span>`
+        : `<button type="button" class="btn-secondary btn-sm" data-action="view_user" data-id="${escapeHtml(u.id)}">Lihat Data</button>
+           <button type="button" class="btn-secondary btn-sm" data-action="reset_password" data-id="${escapeHtml(u.id)}">Reset Password</button>
+           <button type="button" class="btn-secondary btn-sm text-red" data-action="delete" data-id="${escapeHtml(u.id)}">Hapus</button>`;
+      return `
+        <tr>
+          <td>${escapeHtml(u.username || "-")}</td>
+          <td>${escapeHtml(email)}</td>
+          <td>${escapeHtml(u.role || "user")}</td>
+          <td class="text-green">Aktif</td>
+          <td>${escapeHtml(created)}</td>
+          <td>${actions}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+async function downloadBackup(e) {
+  const btn = e.currentTarget;
+  const msg = document.getElementById("backup-msg");
+  btn.disabled = true;
+  msg.className = "muted";
+  msg.textContent = "Menyiapkan backup...";
+
+  try {
+    const { data } = await invokeCreateUserEdge({ action: "backup" });
+    if (!data) throw new Error("Data kosong. Edge Function sudah di-deploy ulang?");
+
+    const now = new Date();
+    const backup = { app: "jgrp-tracker", version: 1, exportedAt: now.toISOString(), data };
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
+    link.download = `jgrp-backup-${toLocalInput(now.toISOString()).replace("T", "_").replace(":", "")}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+
+    const total = Object.values(data).reduce((s, rows) => s + rows.length, 0);
+    msg.className = "text-green";
+    msg.textContent = `Backup diexport: ${data.profiles.length} akun, ${total} baris data.`;
+  } catch (err) {
+    console.error("[admin-backup]", err);
+    msg.className = "text-red";
+    msg.textContent = `Gagal: ${err?.message || err}`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function importBackup(e) {
+  const input = e.currentTarget;
+  const file = input.files?.[0];
+  if (!file) return;
+  const btn = document.getElementById("btn-import");
+  const msg = document.getElementById("backup-msg");
+  btn.disabled = true;
+  msg.className = "muted";
+  msg.textContent = "Mengecek file backup...";
+
+  try {
+    let backup;
+    try {
+      backup = JSON.parse(await file.text());
+    } catch {
+      throw new Error("File rusak atau bukan JSON.");
+    }
+    if (backup?.app !== "jgrp-tracker" || !backup.data) throw new Error("Ini bukan file backup JGRP Tracker.");
+
+    // cek dulu, belum ada yang ditulis
+    const check = await invokeCreateUserEdge({ action: "restore", backup, dryRun: true });
+    if (!check?.result) throw new Error("Edge Function belum di-deploy ulang.");
+    const found = Object.values(check.result).reduce((s, r) => s + r.restored, 0);
+    const skipped = Object.values(check.result).reduce((s, r) => s + r.skipped, 0);
+    const skipText = skipped ? ` ${skipped} baris dilewati karena akunnya sudah dihapus.` : "";
+
+    if (!found) {
+      msg.className = "muted";
+      msg.textContent = `Tidak ada data yang perlu dikembalikan.${skipText}`;
+      return;
+    }
+
+    const detail = Object.entries(check.result)
+      .filter(([, r]) => r.restored)
+      .map(([table, r]) => `${table}: ${r.restored}`)
+      .join(", ");
+    const ok = await uiDialog({
+      title: "Import Backup",
+      message: `Ada ${found} baris yang hilang (${detail}). Data yang sengaja dihapus setelah backup juga ikut balik.${skipText} Lanjutkan?`,
+      okText: "Import",
+    });
+    if (!ok) {
+      msg.textContent = "Import dibatalkan.";
+      return;
+    }
+
+    msg.textContent = "Mengimpor data...";
+    await invokeCreateUserEdge({ action: "restore", backup, dryRun: false });
+    msg.className = "text-green";
+    msg.textContent = `Import selesai: ${found} baris dikembalikan.${skipText} Refresh halaman buat lihat hasilnya.`;
+  } catch (err) {
+    console.error("[admin-import]", err);
+    msg.className = "text-red";
+    msg.textContent = `Gagal: ${err?.message || err}`;
+  } finally {
+    btn.disabled = false;
+    input.value = ""; // biar file yang sama bisa dipilih lagi
+  }
+}
+
+async function showUserData(user, btn) {
+  const box = document.getElementById("admin-user-data");
+  box.classList.remove("hidden");
+  box.innerHTML = `<p class="muted">Memuat data...</p>`;
+  btn.disabled = true;
+
+  try {
+    const data = await invokeCreateUserEdge({ action: "view_user", userId: user.id });
+    const folders = buildFolders(
+      (data.transactions || []).filter((t) => ["buy", "harvest", "sell"].includes(t.tx_type)),
+    );
+
+    const drugRows = folders
+      .map((f) => {
+        const profit = f.jualAmt - f.modal;
+        const title = !f.buyTx ? "Tanpa Folder" : f.note || f.strain;
+        return `<tr>
+          <td>${escapeHtml(title)}</td>
+          <td>${f.buyTx ? escapeHtml(formatTxDateTime(f.buyTx.created_at)) : "-"}</td>
+          <td class="num">${f.bibit}</td>
+          <td class="num">${f.panen}</td>
+          <td class="num">${f.jualQty}</td>
+          <td class="num">${fmtExactMoney(f.modal)}</td>
+          <td class="num">${fmtExactMoney(f.jualAmt)}</td>
+          <td class="num ${profit >= 0 ? "text-green" : "text-red"}">${fmtExactMoney(profit)}</td>
+        </tr>`;
+      })
+      .join("");
+
+    const weaponRowsHtml = (data.weapons || [])
+      .map((w) => {
+        const profit = weaponProfit(w);
+        return `<tr>
+          <td>${escapeHtml(w.senjata)}</td>
+          <td>${escapeHtml(w.bandar)}</td>
+          <td>${escapeHtml(w.kondisi)}</td>
+          <td class="num">${w.sold}/${w.stock}</td>
+          <td class="num">${w.dipakai || 0}</td>
+          <td class="num">${fmtExactMoney(w.harga_beli)}</td>
+          <td class="num">${fmtExactMoney(w.harga_jual)}</td>
+          <td class="num ${profit >= 0 ? "text-green" : "text-red"}">${fmtExactMoney(profit)}</td>
+        </tr>`;
+      })
+      .join("");
+
+    const table = (heads, rows) =>
+      rows
+        ? `<div class="table-wrap"><table><thead><tr>${heads.map(([t, c]) => `<th class="${c || ""}">${t}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`
+        : `<p class="muted">Belum ada data.</p>`;
+    const n = "num";
+
+    box.innerHTML = `
+      <div class="folder-head">
+        <h3>Data ${escapeHtml(user.username)}</h3>
+        <button type="button" class="btn-secondary btn-sm" id="btn-close-user-data">Tutup</button>
+      </div>
+      <h4>Drugs Dealer</h4>
+      ${table([["Folder"], ["Tanggal"], ["Bibit", n], ["Panen", n], ["Terjual", n], ["Modal", n], ["Jual", n], ["Profit", n]], drugRows)}
+      <h4>Senjata</h4>
+      ${data.weapons === null ? `<p class="muted">Tabel senjata belum bisa dibaca.</p>` : table([["Senjata"], ["Bandar"], ["Kondisi"], ["Terjual", n], ["Dipakai", n], ["Beli", n], ["Jual", n], ["Profit", n]], weaponRowsHtml)}
+    `;
+    box.querySelector("#btn-close-user-data").addEventListener("click", () => box.classList.add("hidden"));
+    box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (err) {
+    console.error("[admin-view-user]", err);
+    box.innerHTML = `<p class="text-red">Gagal: ${escapeHtml(err?.message || String(err))}</p>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function handleUserAction(e) {
+  const btn = e.target.closest("button[data-action]");
+  if (!btn) return;
+
+  const { action, id } = btn.dataset;
+  const user = adminUsers.find((u) => u.id === id);
+  if (!user) return;
+  if (action === "view_user") return showUserData(user, btn);
+
+  const payload = { action, userId: id };
+
+  if (action === "delete") {
+    const ok = await uiDialog({
+      title: `Hapus akun ${user.username}?`,
+      message: "Permanen, dan data milik akun ini bisa ikut terhapus.",
+      okText: "Hapus",
+      danger: true,
+    });
+    if (!ok) return;
+  } else {
+    const password = await uiDialog({
+      title: `Reset password ${user.username}`,
+      message: "Minimal 6 karakter. Catat sebelum disimpan.",
+      inputValue: "",
+      generate: () => generateRandomPassword(10),
+      okText: "Simpan",
+    });
+    if (password === null) return;
+    payload.password = password;
+  }
+
+  const resultBox = document.getElementById("admin-create-result");
+  const resultMsg = document.getElementById("admin-create-msg");
+  const show = (cls, text) => {
+    resultBox?.classList.remove("hidden");
+    if (resultMsg) {
+      resultMsg.className = cls;
+      resultMsg.textContent = text;
+    }
+  };
+
+  btn.disabled = true;
+  show("muted", "Memproses...");
+
+  try {
+    await invokeCreateUserEdge(payload);
+    if (action === "delete") {
+      show("text-green", `Akun ${user.username} dihapus.`);
+      await loadAdminUsers();
+    } else {
+      show("text-green", `Password direset. Username: ${user.username} | Password: ${payload.password}`);
+    }
+  } catch (err) {
+    console.error("[admin-user-action]", err);
+    show("text-red", `Gagal: ${err?.message || err}`);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+let adminEventsBound = false;
+
+function bindAdminEvents() {
+  if (adminEventsBound) return;
+  adminEventsBound = true;
+
+  document.getElementById("btn-admin-panel")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    openAdminPanel();
+  });
+
+  document.getElementById("btn-back-jobs")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    AppState.activeSection = "dashboard-section";
+    openDashboard();
+  });
+
+  document.getElementById("btn-gen-pass")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    const passInput = document.getElementById("new-user-password");
+    if (passInput) passInput.value = generateRandomPassword(10);
+  });
+
+  document.getElementById("btn-copy-cred")?.addEventListener("click", async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById("admin-create-msg")?.textContent || "";
+    if (!msg) return;
+    try {
+      await navigator.clipboard.writeText(msg);
+      alert("Credential berhasil di-copy.");
+    } catch (_) {}
+  });
+
+  document.getElementById("admin-search")?.addEventListener("input", renderAdminUsers);
+  document.getElementById("btn-backup")?.addEventListener("click", downloadBackup);
+  const importFile = document.getElementById("import-file");
+  const importBtn = document.getElementById("btn-import");
+  // onclick/onchange biar gak dobel kalau init dipanggil lagi
+  if (importBtn) importBtn.onclick = () => importFile.click();
+  if (importFile) importFile.onchange = importBackup;
+  document.getElementById("admin-users-tbody")?.addEventListener("click", handleUserAction);
+
+  const form = document.getElementById("create-user-form");
+  if (!form || form.dataset.bound === "1") return;
+  form.dataset.bound = "1";
+
+  const submitBtn = form.querySelector('button[type="submit"]');
+
+  let isSubmitting = false;
+
+  async function handleCreateUser(e) {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === "function") {
+        e.stopImmediatePropagation();
+      }
+    }
+
+    if (isSubmitting) return;
+    isSubmitting = true;
+
+    const usernameInput = document.getElementById("new-user-username");
+    const passwordInput = document.getElementById("new-user-password");
+    const roleSelect = document.getElementById("new-user-role");
+    const resultBox = document.getElementById("admin-create-result");
+    const resultMsg = document.getElementById("admin-create-msg");
+
+    const username = (usernameInput?.value || "").trim();
+    const password = passwordInput?.value || "";
+    const role = roleSelect?.value || "user";
+
+    if (!username || password.length < 6) {
+      resultBox?.classList.remove("hidden");
+      if (resultMsg) {
+        resultMsg.className = "text-red";
+        resultMsg.textContent = "Gagal: Username wajib & password minimal 6 karakter.";
+      }
+      isSubmitting = false;
+      return;
+    }
+
+    if (submitBtn) submitBtn.disabled = true;
+    resultBox?.classList.remove("hidden");
+    if (resultMsg) {
+      resultMsg.className = "muted";
+      resultMsg.textContent = "Membuat akun...";
+    }
+
+    try {
+      const created = await invokeCreateUserEdge({ username, password, role });
+      const cleanUser = username.toLowerCase().replace(/[^a-z0-9._-]/g, "");
+      const email = created?.email || `${cleanUser}@jgrp.local`;
+
+      if (resultMsg) {
+        resultMsg.className = "text-green";
+        resultMsg.textContent = `Akun dibuat — Username: ${username} | Email: ${email} | Password: ${password} | Role: ${role}`;
+      }
+
+      if (usernameInput) usernameInput.value = "";
+      if (passwordInput) passwordInput.value = "";
+      await loadAdminUsers();
+
+      // Pastikan tetap di Panel Admin (anti mental ke Dashboard)
+      AppState.activeSection = "admin-section";
+      setActiveNav("btn-admin-panel");
+      showSection("admin-section");
+    } catch (err) {
+      console.error("[admin-create-user]", err);
+      if (resultMsg) {
+        resultMsg.className = "text-red";
+        resultMsg.textContent = `Gagal: ${err?.message || err}`;
+      }
+      AppState.activeSection = "admin-section";
+      setActiveNav("btn-admin-panel");
+      showSection("admin-section");
+    } finally {
+      isSubmitting = false;
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  }
+
+  form.addEventListener("submit", handleCreateUser);
+}

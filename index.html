@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JGRP Job Tracker</title>
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="apple-touch-icon" href="favicon.png" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    .profile-wrap { max-width: 640px; display: grid; gap: 16px; }
+    .profile-head { display: flex; align-items: center; gap: 16px; }
+    .profile-avatar { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
+      font-size: 26px; font-weight: 700; background: var(--accent); color: #fff; flex-shrink: 0; }
+    .profile-head h3 { margin: 0 0 6px; }
+    .profile-role { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11px;
+      font-weight: 700; text-transform: uppercase; color: #fbbf24; border: 1px solid #92600a; }
+    .profile-show { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .profile-show input { width: auto; margin: 0; }
+    .credit { padding-top: 24px; text-align: center; font-size: 12px; color: var(--muted); }
+    .credit a { color: var(--text); text-decoration: none; }
+    .credit a:hover { text-decoration: underline; }
+    .sidebar .admin-group { border-bottom: 0; padding: 12px 0 0; border-top: 1px solid var(--border); }
+    .sidebar .credit { padding: 0 0 10px; line-height: 1.7; }
+    .sidebar .nav-list { padding-top: 16px; border-top: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <!-- LOGIN VIEW -->
+  <div id="login-view" class="auth-container">
+    <div class="auth-card">
+      <h2>JGRP Tracker</h2>
+      <p class="muted">Masuk pakai username dari Admin.</p>
+      <form id="login-form">
+        <label for="login-username">Username</label>
+        <input type="text" id="login-username" required placeholder="Contoh: Akbarrr" />
+
+        <label for="login-password">Password</label>
+        <input type="password" id="login-password" required placeholder="Masukkan password" />
+
+        <button type="submit" class="btn-primary" style="width: 100%; margin-top: 12px;">Masuk</button>
+      </form>
+      <p id="login-error" class="text-red" style="margin-top: 10px;"></p>
+      <footer class="credit">Created by <a href="https://jogjagamers.org/profile/86670-ceril/" target="_blank" rel="noopener noreferrer">Ceril</a> · <a href="https://www.instagram.com/akbarardnyh/" target="_blank" rel="noopener noreferrer">@akbarardnyh</a></footer>
+    </div>
+  </div>
+
+  <!-- APP VIEW -->
+  <div id="app-view" class="app-layout hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <h3>JGRP Tracker</h3>
+        <button type="button" id="btn-user-profile" class="user-profile-btn" title="Buka Profile & Ganti Password">
+          <span id="user-name-label">-</span>
+          <span id="user-badge" class="badge">user</span>
+        </button>
+      </div>
+
+      <nav class="nav-list">
+        <button type="button" id="nav-dashboard" class="nav-item active">Dashboard</button>
+        <button type="button" id="nav-drugs" class="nav-item">Drugs Dealer</button>
+        <button type="button" id="nav-weapons" class="nav-item">Senjata</button>
+        <button type="button" id="nav-farm" class="nav-item">Farmer</button>
+      </nav>
+
+      <div class="admin-group">
+        <span class="admin-label">Khusus Admin</span>
+        <button type="button" id="btn-admin-panel" class="nav-item hidden">Panel Admin</button>
+      </div>
+
+      <div class="sidebar-footer">
+        <footer class="credit">Created by <a href="https://jogjagamers.org/profile/86670-ceril/" target="_blank" rel="noopener noreferrer">Ceril</a> · <a href="https://www.instagram.com/akbarardnyh/" target="_blank" rel="noopener noreferrer">@akbarardnyh</a></footer>
+        <button type="button" id="btn-logout" class="btn-secondary" style="width: 100%;">Logout</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <!-- DASHBOARD SECTION -->
+      <section id="dashboard-section">
+        <div class="section-header">
+          <div>
+            <h2>Dashboard</h2>
+            <p class="muted">Ringkasan tiap tracker.</p>
+          </div>
+        </div>
+        <div id="dashboard-stats" class="stats-grid"></div>
+      </section>
+
+      <!-- JOB SECTION (DRUGS DEALER & FARMER) -->
+      <section id="job-section" class="hidden">
+        <div class="section-header">
+          <div>
+            <h2 id="active-job-title">Drugs Dealer</h2>
+            <p id="active-job-subtitle" class="muted">Tiap pembelian jadi folder sendiri berisi hasil panen & jual cicil.</p>
+          </div>
+          <button type="button" id="btn-open-start-buy" class="btn-primary">+ Pembelian</button>
+        </div>
+
+        <div id="stats-grid" class="stats-grid hidden"></div>
+
+        <!-- KOTAK MULAI PEMBELIAN / TANAM (DRUGS DEALER) -->
+        <div id="start-buy-card" class="card hidden" style="margin-top: 16px;">
+          <div class="folder-head">
+            <h3>Pembelian Baru</h3>
+            <button type="button" id="btn-cancel-start-buy" class="btn-secondary btn-sm">Tutup</button>
+          </div>
+          <form id="form-start-buy" class="compact-row" style="margin-top: 12px;">
+            <select id="buy-strain" required>
+              <option value="O.G Green">O.G Green</option>
+              <option value="Sour Diesel">Sour Diesel</option>
+              <option value="Blue Dream">Blue Dream</option>
+              <option value="Purple Kush">Purple Kush</option>
+              <option value="Flame Kush">Flame Kush</option>
+            </select>
+            <input type="number" id="buy-qty" required min="1" step="any" placeholder="Bibit didapat" />
+            <input type="number" id="buy-amount" required min="0" step="0.01" placeholder="Modal ($0.00)" />
+            <input type="datetime-local" id="buy-date" required title="Waktu nanam / beli (wajib)" />
+            <input type="text" id="buy-note" placeholder="Nama folder (opsional)" />
+            <button type="submit" class="btn-primary">Buat Folder</button>
+          </form>
+        </div>
+
+        <!-- FOLDER LIST (DRUGS DEALER) -->
+        <div id="folders-container" class="folder-list" style="margin-top: 16px;"></div>
+
+        <!-- FARMER COMPACT INPUT & LIST -->
+        <div id="farmer-panel" class="hidden" style="margin-top: 16px;">
+          <div class="card">
+            <div class="mode-bar">
+              <div class="seg-group">
+                <button type="button" class="seg-btn active" data-farmer-mode="expense">Pengeluaran</button>
+                <button type="button" class="seg-btn" data-farmer-mode="income">Pendapatan</button>
+              </div>
+            </div>
+
+            <form id="form-expense" class="compact-row">
+              <input type="number" id="expense-qty" min="0" step="any" placeholder="Qty (opsional)" />
+              <input type="number" id="expense-amount" required min="0" step="0.01" placeholder="Pengeluaran ($0.00)" />
+              <input type="datetime-local" id="expense-date" required title="Hari & jam (wajib)" />
+              <input type="text" id="expense-note" placeholder="Catatan" />
+              <button type="submit" class="btn-primary">Simpan</button>
+            </form>
+
+            <form id="form-income" class="compact-row hidden">
+              <input type="number" id="income-qty" min="0" step="any" placeholder="Qty (opsional)" />
+              <input type="number" id="income-amount" required min="0" step="0.01" placeholder="Pendapatan ($0.00)" />
+              <input type="datetime-local" id="income-date" required title="Hari & jam (wajib)" />
+              <input type="text" id="income-note" placeholder="Catatan" />
+              <button type="submit" class="btn-primary">Simpan</button>
+            </form>
+          </div>
+
+          <div class="card" style="margin-top: 16px;">
+            <h3>Riwayat Farmer</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Hari & Jam</th>
+                    <th>Tipe</th>
+                    <th>Qty</th>
+                    <th>Total ($)</th>
+                    <th>Catatan</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="farmer-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SENJATA SECTION -->
+      <section id="weapon-section" class="hidden">
+        <div class="weapon-sticky">
+        <div class="section-header">
+          <div>
+            <h2>Senjata</h2>
+            <p class="muted">Stok dan penjualan senjata per bandar.</p>
+          </div>
+          <button type="button" id="btn-add-weapon" class="btn-primary">+ Tambah</button>
+        </div>
+        <div id="weapon-stats" class="stats-grid weapon-stats"></div>
+        <div class="compact-row weapon-tools">
+          <input type="search" id="weapon-search" placeholder="Cari senjata, bandar, catatan..." />
+          <select id="weapon-filter"><option value="">Semua bandar</option></select>
+        </div>
+        </div>
+        <div id="weapon-list" class="weapon-grid"></div>
+      </section>
+
+      <!-- FARMER SECTION -->
+      <section id="farm-section" class="hidden">
+        <div class="section-header">
+          <div>
+            <h2>Farmer</h2>
+            <p class="muted">Catat tanam, panen, dan untung per minggu.</p>
+          </div>
+          <button type="button" id="btn-add-crop" class="btn-primary">+ Tanam</button>
+        </div>
+        <div id="farm-stats" class="stats-grid farm-stats"></div>
+        <div class="farm-tools">
+          <select id="farm-week"></select>
+          <button type="button" id="btn-farm-settings" class="btn-secondary">Pengaturan</button>
+        </div>
+        <div id="farm-list"></div>
+        <details class="card farm-details">
+          <summary>Rincian per tanaman dan lokasi</summary>
+          <div id="farm-breakdown"></div>
+        </details>
+      </section>
+
+      <!-- PROFILE SECTION -->
+      <section id="profile-section" class="hidden">
+        <div class="section-header">
+          <div>
+            <h2>Profil</h2>
+            <p class="muted">Info akun dan keamanan.</p>
+          </div>
+        </div>
+
+        <div class="profile-wrap">
+          <div class="card profile-head">
+            <div id="profile-avatar" class="profile-avatar">?</div>
+            <div>
+              <h3 id="profile-username">-</h3>
+              <span id="profile-role" class="profile-role">-</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Ganti Password</h3>
+            <p class="muted">Minimal 6 karakter.</p>
+
+            <form id="change-password-form" class="stack-form">
+              <label for="new-password-input">Password Baru</label>
+              <input type="password" id="new-password-input" required minlength="6" autocomplete="new-password" />
+
+              <label for="confirm-password-input">Ulangi Password Baru</label>
+              <input type="password" id="confirm-password-input" required minlength="6" autocomplete="new-password" />
+
+              <label class="profile-show">
+                <input type="checkbox" id="profile-show-pass" /> Tampilkan password
+              </label>
+
+              <button type="submit" class="btn-primary">Simpan Password</button>
+            </form>
+            <p id="profile-msg" style="margin-top: 10px;"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ADMIN SECTION -->
+      <section id="admin-section" class="hidden">
+        <div class="section-header">
+          <div>
+            <h2>Panel Admin</h2>
+            <p class="muted">Kelola akun user.</p>
+          </div>
+          <button type="button" id="btn-back-jobs" class="btn-secondary">Kembali</button>
+        </div>
+
+        <div class="card">
+          <h3>Buat Akun</h3>
+          <form id="create-user-form" class="compact-row">
+            <input type="text" id="new-user-username" required placeholder="Username baru" />
+            <input type="text" id="new-user-password" required placeholder="Password" />
+            <button type="button" id="btn-gen-pass" class="btn-secondary">Acak</button>
+            <select id="new-user-role">
+              <option value="user">user</option>
+              <option value="admin">admin</option>
+            </select>
+            <button type="submit" class="btn-primary">Buat Akun</button>
+          </form>
+
+          <div id="admin-create-result" class="hidden" style="margin-top: 12px;">
+            <span id="admin-create-msg"></span>
+            <button type="button" id="btn-copy-cred" class="btn-secondary" style="margin-left: 8px;">Copy</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top: 16px;">
+          <h3>Daftar Akun</h3>
+          <input type="search" id="admin-search" placeholder="Cari username..." style="margin: 10px 0;" />
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Username</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Dibuat</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="admin-users-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="admin-user-data" class="card hidden" style="margin-top: 16px;"></div>
+
+        <div class="card" style="margin-top: 16px;">
+          <h3>Backup Data</h3>
+          <p class="muted" style="margin-bottom: 12px;">Semua akun dalam satu file. Simpan di tempat aman.</p>
+          <button type="button" id="btn-backup" class="btn-primary">Export Backup</button>
+          <button type="button" id="btn-import" class="btn-secondary">Import Backup</button>
+          <input type="file" id="import-file" accept=".json,application/json" hidden />
+          <p id="backup-msg" style="margin-top: 10px;"></p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/tracker.js"></script>
+  <script src="js/admin.js"></script>
+  <script src="js/senjata.js"></script>
+  <script src="js/farmer.js"></script>
+  <script src="js/main.js"></script>
+  <script>
+    // Huruf avatar ngikut username
+    const profileName = document.getElementById("profile-username");
+    new MutationObserver(() => {
+      document.getElementById("profile-avatar").textContent =
+        profileName.textContent.trim().charAt(0).toUpperCase() || "?";
+    }).observe(profileName, { childList: true, characterData: true, subtree: true });
+
+    document.getElementById("profile-show-pass").addEventListener("change", (e) => {
+      const type = e.target.checked ? "text" : "password";
+      document.getElementById("new-password-input").type = type;
+      document.getElementById("confirm-password-input").type = type;
+    });
+  </script>
+</body>
+</html>

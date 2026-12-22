@@ -1,0 +1,59 @@
+/* TEMA GRAFIT: dipasang setelah style.css. Hapus baris <link theme.css> di index.html buat balik ke tema lama. */
+:root {
+  --bg: #111214; --panel: #18191c; --panel-2: #212226;
+  --border: rgba(255,255,255,.08); --border-strong: rgba(255,255,255,.16);
+  --text: #ececee; --muted: #9a9ca3;
+  --accent: #4c6fd1; --accent-hover: #5d80e0;
+  --green: #4cc38a; --red: #eb7171; --yellow: #d9b35b;
+  --radius: 8px; --topbar: 61px;
+}
+
+/* menu pindah ke atas */
+.app-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+.sidebar {
+  flex-direction: row; align-items: center; gap: 24px; height: var(--topbar); padding: 0 24px;
+  position: sticky; top: 0; z-index: 20; border-right: 0; border-bottom: 1px solid var(--border);
+}
+.brand { flex-direction: row; align-items: center; gap: 14px; padding: 0; white-space: nowrap; }
+.user-profile-btn { width: auto; }
+.nav-list { flex-direction: row; gap: 2px; align-self: stretch; }
+.nav-item {
+  width: auto; white-space: nowrap; border: 0; border-radius: 0; padding: 0 14px;
+  border-bottom: 2px solid transparent; border-top: 2px solid transparent;
+}
+.nav-item:hover { background: transparent; }
+.nav-item.active { background: transparent; color: var(--text); border-color: transparent; border-bottom-color: var(--accent); }
+.sidebar-footer { flex-direction: row; align-items: center; align-self: stretch; gap: 12px; margin: 0 0 0 auto; padding: 0; border: 0; }
+.sidebar-footer .btn-secondary { width: auto !important; }
+.admin-group { flex-direction: row; align-self: stretch; padding: 0; border: 0; }
+.admin-label { display: none; }
+
+.main-content { display: flex; flex-direction: column; max-width: 1180px; margin: 0 auto; padding: 28px 24px 20px; min-height: calc(100vh - var(--topbar)); }
+
+/* warna aksen */
+.btn-primary, .btn-primary:hover { color: #fff; }
+.badge, .profile-role { background: var(--panel-2); color: var(--muted); border: 1px solid var(--border-strong); }
+.user-profile-btn:hover { background: #292a2f; }
+.folder-filter .active { background: var(--panel-2); border-color: var(--accent); color: var(--text); }
+.tx-sell { color: #8fa9ee; background: rgba(76,111,209,.18); }
+input:focus, select:focus { border-color: var(--accent) !important; box-shadow: 0 0 0 2px rgba(76,111,209,.25) !important; outline: none; }
+
+/* bagian atas Senjata diam di bawah menu */
+.weapon-sticky { top: var(--topbar); margin-top: -28px; }
+
+/* credit */
+.credit { margin-top: auto; padding-top: 28px; text-align: center; font-size: 12px; color: var(--muted); }
+.credit a { color: var(--text); text-decoration: none; }
+.credit a:hover { text-decoration: underline; }
+.auth-card .credit { margin-top: 0; padding-top: 18px; }
+
+@media (max-width: 1100px) {
+  .sidebar { flex-wrap: wrap; height: auto; gap: 8px 16px; padding: 10px 16px; position: static; }
+  .nav-list { order: 3; width: 100%; overflow-x: auto; }
+  .nav-item { padding: 8px 12px; }
+  .main-content { min-height: 0; }
+}
+@media (max-width: 1150px), (max-height: 560px) { .weapon-sticky { margin-top: 0; } }
+
+/* login polos */
+.auth-container { background: var(--bg); }
