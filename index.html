@@ -6,6 +6,9 @@
   <title>JGRP Job Tracker</title>
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="apple-touch-icon" href="favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap" />
   <link rel="stylesheet" href="style.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
@@ -29,39 +32,75 @@
 <body>
   <!-- LOGIN VIEW -->
   <div id="login-view" class="auth-container">
-    <div class="auth-card">
-      <h2>JGRP Tracker</h2>
-      <p class="muted">Masuk pakai username dari Admin.</p>
-      <form id="login-form">
-        <label for="login-username">Username</label>
-        <input type="text" id="login-username" required placeholder="Contoh: Akbarrr" />
+    <div class="auth-card login-card">
+      <div class="login-side">
+        <div class="login-brand"><img src="favicon.png" alt="" onerror="this.remove()" /><span>JGRP Tracker</span></div>
+        <p class="login-tagline">Catatan kerja lu di JGRP, rapi dalam satu tempat.</p>
+        <ul class="login-list">
+          <li><b>Drugs Dealer</b><span>Modal, panen, dan jual per folder</span></li>
+          <li><b>Senjata</b><span>Stok, penjualan, dan pemakaian</span></li>
+          <li><b>Farmer</b><span>Jadwal panen dan untung mingguan</span></li>
+        </ul>
+      </div>
 
-        <label for="login-password">Password</label>
-        <input type="password" id="login-password" required placeholder="Masukkan password" />
+      <div class="login-main">
+        <h2>Masuk</h2>
+        <p class="muted">Pakai username dari Admin.</p>
+        <form id="login-form">
+          <label for="login-username">Username</label>
+          <input type="text" id="login-username" required autocomplete="username" placeholder="Contoh: Akbarrr" />
 
-        <button type="submit" class="btn-primary" style="width: 100%; margin-top: 12px;">Masuk</button>
-      </form>
-      <p id="login-error" class="text-red" style="margin-top: 10px;"></p>
-      <footer class="credit">Created by <a href="https://jogjagamers.org/profile/86670-ceril/" target="_blank" rel="noopener noreferrer">Ceril</a> · <a href="https://www.instagram.com/akbarardnyh/" target="_blank" rel="noopener noreferrer">@akbarardnyh</a></footer>
+          <label for="login-password">Password</label>
+          <div class="pass-wrap">
+            <input type="password" id="login-password" required autocomplete="current-password" placeholder="Masukkan password" />
+            <button type="button" id="btn-peek" aria-pressed="false">Lihat</button>
+          </div>
+
+          <button type="submit" class="btn-primary login-submit">Masuk</button>
+        </form>
+        <p id="login-error" class="text-red"></p>
+        <footer class="credit">Created by <a href="https://www.instagram.com/akbarardnyh/" target="_blank" rel="noopener noreferrer">akbarardnyh</a> &amp; <a href="https://jogjagamers.org/profile/86670-ceril/" target="_blank" rel="noopener noreferrer">Ceril</a></footer>
+      </div>
     </div>
   </div>
 
   <!-- APP VIEW -->
   <div id="app-view" class="app-layout hidden">
+      <header class="topbar">
+        <div class="top-brand"><img src="favicon.png" alt="" onerror="this.remove()" /><span>JGRP Tracker</span></div>
+        <div class="top-right">
+        <div class="wib-clock" title="Waktu Indonesia Barat"><span id="wib-time">--:--</span><small>WIB</small></div>
+        <div class="user-area">
+          <button type="button" id="btn-user-menu" class="user-toggle" aria-expanded="false">
+            <span id="user-avatar" class="user-avatar">?</span>
+            <span id="user-name-label">-</span>
+            <span aria-hidden="true">▾</span>
+          </button>
+          <div id="user-menu" class="user-menu hidden">
+            <div class="user-menu-role"><span id="user-badge" class="badge">user</span></div>
+            <div class="theme-row" role="group" aria-label="Tema">
+              <span>Tema</span>
+              <button type="button" class="theme-dot" data-pick-theme="default" aria-pressed="true" title="Bawaan" aria-label="Bawaan" style="background:#d97706"></button>
+              <button type="button" class="theme-dot" data-pick-theme="burgundy" aria-pressed="false" title="Burgundy" aria-label="Burgundy" style="background:#9f2444"></button>
+              <button type="button" class="theme-dot" data-pick-theme="glacier" aria-pressed="false" title="Glacier" aria-label="Glacier" style="background:#a9d8ee"></button>
+            </div>
+            <p id="theme-msg" class="muted"></p>
+            <button type="button" id="btn-change-password">Ganti Password</button>
+            <button type="button" id="btn-user-profile" hidden></button>
+            <button type="button" id="btn-logout">Log out</button>
+          </div>
+        </div>
+        </div>
+      </header>
+
     <aside class="sidebar">
-      <div class="brand">
-        <h3>JGRP Tracker</h3>
-        <button type="button" id="btn-user-profile" class="user-profile-btn" title="Buka Profile & Ganti Password">
-          <span id="user-name-label">-</span>
-          <span id="user-badge" class="badge">user</span>
-        </button>
-      </div>
 
       <nav class="nav-list">
         <button type="button" id="nav-dashboard" class="nav-item active">Dashboard</button>
         <button type="button" id="nav-drugs" class="nav-item">Drugs Dealer</button>
         <button type="button" id="nav-weapons" class="nav-item">Senjata</button>
         <button type="button" id="nav-farm" class="nav-item">Farmer</button>
+        <button type="button" id="nav-recruit" class="nav-item hidden">Buat Akun</button>
       </nav>
 
       <div class="admin-group">
@@ -70,12 +109,16 @@
       </div>
 
       <div class="sidebar-footer">
-        <footer class="credit">Created by <a href="https://jogjagamers.org/profile/86670-ceril/" target="_blank" rel="noopener noreferrer">Ceril</a> · <a href="https://www.instagram.com/akbarardnyh/" target="_blank" rel="noopener noreferrer">@akbarardnyh</a></footer>
-        <button type="button" id="btn-logout" class="btn-secondary" style="width: 100%;">Logout</button>
+        <footer class="credit">Created by <a href="https://www.instagram.com/akbarardnyh/" target="_blank" rel="noopener noreferrer">akbarardnyh</a> &amp; <a href="https://jogjagamers.org/profile/86670-ceril/" target="_blank" rel="noopener noreferrer">Ceril</a></footer>
       </div>
     </aside>
 
     <main class="main-content">
+      <div id="password-warning" class="password-warning hidden" role="alert">
+        <span>⚠️ Password lu masih buatan admin. Ganti dulu biar akun lu aman.</span>
+        <button type="button" id="btn-warn-password" class="btn-primary btn-sm">Ganti Password</button>
+      </div>
+
       <!-- DASHBOARD SECTION -->
       <section id="dashboard-section">
         <div class="section-header">
@@ -230,25 +273,27 @@
             </div>
           </div>
 
-          <div class="card">
-            <h3>Ganti Password</h3>
-            <p class="muted">Minimal 6 karakter.</p>
+        </div>
+      </section>
 
-            <form id="change-password-form" class="stack-form">
-              <label for="new-password-input">Password Baru</label>
-              <input type="password" id="new-password-input" required minlength="6" autocomplete="new-password" />
-
-              <label for="confirm-password-input">Ulangi Password Baru</label>
-              <input type="password" id="confirm-password-input" required minlength="6" autocomplete="new-password" />
-
-              <label class="profile-show">
-                <input type="checkbox" id="profile-show-pass" /> Tampilkan password
-              </label>
-
-              <button type="submit" class="btn-primary">Simpan Password</button>
-            </form>
-            <p id="profile-msg" style="margin-top: 10px;"></p>
+      <!-- BUAT AKUN (RECRUITER) -->
+      <section id="recruit-section" class="hidden">
+        <div class="section-header">
+          <div>
+            <h2>Buat Akun</h2>
+            <p class="muted">Bikinin akun buat temen lu.</p>
           </div>
+        </div>
+
+        <div class="card">
+          <form id="recruit-form" class="compact-row">
+            <input type="text" id="recruit-username" required placeholder="Username baru" />
+            <input type="text" id="recruit-password" required minlength="6" placeholder="Password" />
+            <button type="button" id="btn-recruit-gen" class="btn-secondary">Acak</button>
+            <button type="submit" class="btn-primary">Buat Akun</button>
+          </form>
+          <p id="recruit-msg" style="margin-top: 12px;"></p>
+          <button type="button" id="btn-recruit-copy" class="btn-secondary btn-sm hidden">Copy</button>
         </div>
       </section>
 
@@ -270,6 +315,7 @@
             <button type="button" id="btn-gen-pass" class="btn-secondary">Acak</button>
             <select id="new-user-role">
               <option value="user">user</option>
+              <option value="recruiter">recruiter</option>
               <option value="admin">admin</option>
             </select>
             <button type="submit" class="btn-primary">Buat Akun</button>
@@ -315,6 +361,32 @@
     </main>
   </div>
 
+  <dialog id="password-dialog" class="password-dialog">
+    <h3>Ganti Password</h3>
+    <p class="muted">Minimal 6 karakter.</p>
+            <form id="change-password-form" class="stack-form">
+              <label for="current-password-input">Password Lama</label>
+              <input type="password" id="current-password-input" required autocomplete="current-password" />
+
+              <label for="new-password-input">Password Baru</label>
+              <input type="password" id="new-password-input" required minlength="6" autocomplete="new-password" />
+
+              <label for="confirm-password-input">Ulangi Password Baru</label>
+              <input type="password" id="confirm-password-input" required minlength="6" autocomplete="new-password" />
+
+              <label class="profile-show">
+                <input type="checkbox" id="profile-show-pass" /> Tampilkan password
+              </label>
+
+              <p id="profile-msg"></p>
+
+              <div class="dialog-actions">
+                <button type="button" id="btn-cancel-password" class="btn-secondary">Batal</button>
+                <button type="submit" class="btn-primary">Simpan Password</button>
+              </div>
+            </form>
+  </dialog>
+
   <script src="js/config.js"></script>
   <script src="js/utils.js"></script>
   <script src="js/auth.js"></script>
@@ -322,6 +394,9 @@
   <script src="js/admin.js"></script>
   <script src="js/senjata.js"></script>
   <script src="js/farmer.js"></script>
+  <script src="js/theme.js"></script>
+  <script src="js/header.js"></script>
+  <script src="js/recruit.js"></script>
   <script src="js/main.js"></script>
   <script>
     // Huruf avatar ngikut username
@@ -331,8 +406,18 @@
         profileName.textContent.trim().charAt(0).toUpperCase() || "?";
     }).observe(profileName, { childList: true, characterData: true, subtree: true });
 
+    // tombol Lihat di halaman login
+    document.getElementById("btn-peek").addEventListener("click", (e) => {
+      const input = document.getElementById("login-password");
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      e.currentTarget.textContent = show ? "Tutup" : "Lihat";
+      e.currentTarget.setAttribute("aria-pressed", String(show));
+    });
+
     document.getElementById("profile-show-pass").addEventListener("change", (e) => {
       const type = e.target.checked ? "text" : "password";
+      document.getElementById("current-password-input").type = type;
       document.getElementById("new-password-input").type = type;
       document.getElementById("confirm-password-input").type = type;
     });

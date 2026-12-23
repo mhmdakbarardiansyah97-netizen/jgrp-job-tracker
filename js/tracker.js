@@ -96,7 +96,7 @@ function setActiveNav(navId) {
 }
 
 function showSection(sectionId) {
-  const ids = ["dashboard-section", "job-section", "weapon-section", "farm-section", "profile-section", "admin-section"];
+  const ids = ["dashboard-section", "job-section", "weapon-section", "farm-section", "profile-section", "recruit-section", "admin-section"];
   ids.forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle("hidden", id !== sectionId);
@@ -145,11 +145,12 @@ function parseRunMeta(tx) {
   const cleanNote = note
     .replace(/\[RUN:[^\]]+\]/gi, "")
     .replace(/\[CLOSED\]/gi, "")
+    .replace(/\[Orang\]/gi, "")
     .replace(/\[STRAIN:[^\]]+\]/gi, "")
     .replace(/\[(O\.G Green|Sour Diesel|Blue Dream|Purple Kush|Flame Kush)\]/gi, "")
     .trim();
 
-  return { runKey, strain, cleanNote };
+  return { runKey, strain, cleanNote, toPerson: /\[Orang\]/i.test(note) };
 }
 
 function buildRunNote(runKey, strain, noteRaw) {
@@ -186,7 +187,7 @@ function buildFolders(txList) {
 
   for (const t of txList || []) {
     if (t.tx_type === "buy") continue;
-    const { runKey, strain, cleanNote } = parseRunMeta(t);
+    const { runKey, strain, cleanNote, toPerson } = parseRunMeta(t);
     let target = folders.get(runKey);
 
     if (!target) {
@@ -220,6 +221,7 @@ function buildFolders(txList) {
       ...t,
       strain,
       cleanNote,
+      toPerson,
     });
   }
 
@@ -480,6 +482,10 @@ function renderFolders(folders) {
       const leftover = f.panen - f.jualQty;
       const sisa = f.closed ? -Math.max(leftover, 0) : leftover; // sisa folder yang ditutup = hangus
       const profit = f.jualAmt - f.modal;
+      // harga rata-rata per unit dari penjualan NPC di folder ini
+      const npc = f.children.filter((c) => c.tx_type === "sell" && !c.toPerson);
+      const npcQty = npc.reduce((t, c) => t + Number(c.qty || 0), 0);
+      const npcPrice = npcQty ? (npc.reduce((t, c) => t + Number(c.amount || 0), 0) / npcQty).toFixed(2) : "";
       const titleTime = f.buyTx ? formatTxDateTime(f.buyTx.created_at) : "Tanpa Folder";
       const encodedKey = encodeURIComponent(f.key);
       const status = f.buyTx ? folderStatus(f) : null;
@@ -505,7 +511,7 @@ function renderFolders(folders) {
           return `
             <tr>
               <td>${escapeHtml(formatTxDateTime(c.created_at))}</td>
-              <td><span class="tx-type ${isSell ? "tx-sell" : "tx-harvest"}">${isSell ? "Jual" : "Panen"}</span></td>
+              <td><span class="tx-type ${isSell ? "tx-sell" : "tx-harvest"}">${isSell ? (c.toPerson ? "Jual Orang" : "Jual") : "Panen"}</span></td>
               <td class="num">${Number(c.qty || 0)}</td>
               <td class="num">${isSell && Number(c.qty) ? fmtExactMoney(c.amount / c.qty) : "-"}</td>
               <td class="num">${isSell ? fmtExactMoney(c.amount) : "-"}</td>
@@ -527,6 +533,17 @@ function renderFolders(folders) {
               <button type="submit" class="btn-primary btn-sm">Simpan Panen</button>
             </form>
           `
+          : activeSub === "orang"
+            ? `
+              <form class="compact-row sub-form" oninput="updateOrangTotal(this)" onsubmit="submitOrang(event, decodeURIComponent('${encodedKey}'), '${escapeHtml(f.strain)}')">
+                <label class="sub-field">Jumlah<input type="number" name="qty" required min="1" max="${leftover}" step="any" value="${leftover}" /></label>
+                <label class="sub-field">Harga per unit ($)<input type="number" name="price" required min="0" step="0.01" value="${npcPrice}" /></label>
+                <label class="sub-field">Pembeli<input type="text" name="note" placeholder="Nama pembeli" /></label>
+                <label class="sub-field">Waktu<input type="datetime-local" name="date" required value="${nowVal}" /></label>
+                <div class="sub-field">Total<output>${npcPrice ? fmtExactMoney(leftover * npcPrice) : "-"}</output></div>
+                <button type="submit" class="btn-primary btn-sm">Simpan</button>
+              </form>
+            `
           : activeSub === "sell"
             ? `
               <form class="compact-row sub-form" onsubmit="submitFolderChild(event, decodeURIComponent('${encodedKey}'), '${escapeHtml(f.strain)}', 'sell')">
@@ -565,6 +582,7 @@ function renderFolders(folders) {
               ${f.key !== "UNLINKED" && !f.closed ? `
                 <button type="button" class="btn-secondary btn-sm" data-folder-key="${encodedKey}" onclick="openFolderSubFormFromEl(this, 'harvest')">+ Panen</button>
                 <button type="button" class="btn-secondary btn-sm" data-folder-key="${encodedKey}" onclick="openFolderSubFormFromEl(this, 'sell')">+ Jual</button>
+                ${leftover > 0 ? `<button type="button" class="btn-secondary btn-sm" data-folder-key="${encodedKey}" onclick="openFolderSubFormFromEl(this, 'orang')">+ Jual ke Orang</button>` : ""}
               ` : ""}
               ${f.buyTx ? `<button type="button" class="btn-secondary btn-sm" onclick="startEdit('${escapeHtml(f.buyTx.id)}')">Edit Pembelian</button>` : ""}
               ${f.buyTx ? `<button type="button" class="btn-secondary btn-sm" data-folder-key="${encodedKey}" onclick="setFolderClosed(this, ${!f.closed})">${f.closed ? "Buka Lagi" : "Tutup Folder"}</button>` : ""}
@@ -700,7 +718,7 @@ async function submitEdit(event, id) {
   const fields = event.target.elements;
   // tag di dalam note (run, strain, closed) harus tetap ada
   const tags =
-    String(tx.note || "").match(/\[(RUN:[^\]]+|STRAIN:[^\]]+|CLOSED|O\.G Green|Sour Diesel|Blue Dream|Purple Kush|Flame Kush)\]/gi) || [];
+    String(tx.note || "").match(/\[(RUN:[^\]]+|STRAIN:[^\]]+|CLOSED|Orang|O\.G Green|Sour Diesel|Blue Dream|Purple Kush|Flame Kush)\]/gi) || [];
   const changes = {
     qty: Number(fields.namedItem("qty").value || 0),
     note: [...tags, fields.namedItem("note").value.trim()].filter(Boolean).join(" "),
@@ -751,6 +769,41 @@ function openFolderSubFormFromEl(el, type) {
   renderFolders(buildFolders(AppState.transactions));
 }
 
+function updateOrangTotal(form) {
+  const qty = Number(form.elements.qty.value || 0);
+  const price = Number(form.elements.price.value || 0);
+  form.querySelector("output").textContent = qty && price ? fmtExactMoney(qty * price) : "-";
+}
+
+// jual eceran ke pemain lain: dicatat sebagai penjualan biasa + tag [Orang]
+async function submitOrang(event, runKey, strain) {
+  event.preventDefault();
+  if (!AppState.activeJob || !AppState.currentUser) return;
+
+  const form = event.target;
+  const qty = Number(form.elements.qty.value || 0);
+  const price = Number(form.elements.price.value || 0);
+  const createdAt = toIsoStrict(form.elements.date.value);
+  if (!createdAt) return alert("Waktu wajib diisi!");
+
+  const ok = await insertTx({
+    job_id: AppState.activeJob.id,
+    user_id: AppState.currentUser.id,
+    tx_type: "sell",
+    qty,
+    amount: Number((qty * price).toFixed(2)),
+    created_at: createdAt,
+    note: buildRunNote(runKey, strain, `[Orang] ${form.elements.note.value.trim()}`),
+  });
+
+  if (ok) {
+    FolderUIState.initialized = true;
+    FolderUIState.activeSubForm.set(runKey, null);
+    FolderUIState.openKeys.add(runKey);
+    renderFolders(buildFolders(AppState.transactions)); // biar formnya ketutup
+  }
+}
+
 async function submitFolderChild(event, runKey, strain, txType) {
   event.preventDefault();
   if (!AppState.activeJob || !AppState.currentUser) return;
@@ -777,6 +830,7 @@ async function submitFolderChild(event, runKey, strain, txType) {
     FolderUIState.initialized = true;
     FolderUIState.activeSubForm.set(runKey, null);
     FolderUIState.openKeys.add(runKey);
+    renderFolders(buildFolders(AppState.transactions)); // biar formnya ketutup
   }
 }
 

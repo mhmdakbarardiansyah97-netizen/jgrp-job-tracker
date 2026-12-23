@@ -166,13 +166,16 @@ function renderAdminUsers() {
       const actions = isSelf
         ? `<span class="muted">Akun kamu</span>`
         : `<button type="button" class="btn-secondary btn-sm" data-action="view_user" data-id="${escapeHtml(u.id)}">Lihat Data</button>
+           <button type="button" class="btn-secondary btn-sm" data-action="rename" data-id="${escapeHtml(u.id)}">Ganti Nama</button>
            <button type="button" class="btn-secondary btn-sm" data-action="reset_password" data-id="${escapeHtml(u.id)}">Reset Password</button>
            <button type="button" class="btn-secondary btn-sm text-red" data-action="delete" data-id="${escapeHtml(u.id)}">Hapus</button>`;
       return `
         <tr>
           <td>${escapeHtml(u.username || "-")}</td>
           <td>${escapeHtml(email)}</td>
-          <td>${escapeHtml(u.role || "user")}</td>
+          <td>${isSelf
+            ? escapeHtml(u.role || "user")
+            : `<select data-role-id="${escapeHtml(u.id)}">${["user", "recruiter", "admin"].map((r) => `<option value="${r}" ${r === (u.role || "user") ? "selected" : ""}>${r}</option>`).join("")}</select>`}</td>
           <td class="text-green">Aktif</td>
           <td>${escapeHtml(created)}</td>
           <td>${actions}</td>
@@ -346,6 +349,27 @@ async function showUserData(user, btn) {
   }
 }
 
+async function changeUserRole(e) {
+  const select = e.target.closest("select[data-role-id]");
+  if (!select) return;
+  const user = adminUsers.find((u) => u.id === select.dataset.roleId);
+  if (!user) return;
+
+  const role = select.value;
+  const ok = await uiDialog({
+    title: `Ubah role ${user.username}?`,
+    message: `Dari "${user.role || "user"}" jadi "${role}".`,
+    okText: "Ubah",
+  });
+  if (!ok) return renderAdminUsers();
+
+  select.disabled = true;
+  const { data, error } = await sb.from("profiles").update({ role }).eq("id", user.id).select();
+  if (error || !data?.length) alert("Gagal ubah role: " + (error?.message || "database menolak."));
+  else user.role = role;
+  renderAdminUsers();
+}
+
 async function handleUserAction(e) {
   const btn = e.target.closest("button[data-action]");
   if (!btn) return;
@@ -357,6 +381,18 @@ async function handleUserAction(e) {
 
   const payload = { action, userId: id };
 
+  if (action === "rename") {
+    const name = await uiDialog({
+      title: `Ganti nama ${user.username}`,
+      message: "Nama ini juga dipakai buat login. Kasih tau orangnya setelah diganti.",
+      inputValue: user.username || "",
+      okText: "Simpan",
+    });
+    if (name === null || name.trim() === user.username) return;
+    if (!name.toLowerCase().replace(/[^a-z0-9._-]/g, "")) return alert("Username tidak valid.");
+    payload.username = name.trim();
+  }
+
   if (action === "delete") {
     const ok = await uiDialog({
       title: `Hapus akun ${user.username}?`,
@@ -365,7 +401,7 @@ async function handleUserAction(e) {
       danger: true,
     });
     if (!ok) return;
-  } else {
+  } else if (action === "reset_password") {
     const password = await uiDialog({
       title: `Reset password ${user.username}`,
       message: "Minimal 6 karakter. Catat sebelum disimpan.",
@@ -391,8 +427,13 @@ async function handleUserAction(e) {
   show("muted", "Memproses...");
 
   try {
-    await invokeCreateUserEdge(payload);
-    if (action === "delete") {
+    const result = await invokeCreateUserEdge(payload);
+    if (action === "rename") {
+      // Edge Function lama tidak kenal "rename" dan tidak balikin username
+      if (!result?.username) throw new Error("Edge Function belum di-deploy ulang.");
+      show("text-green", `Nama diganti. Sekarang login pakai: ${result.username}`);
+      await loadAdminUsers();
+    } else if (action === "delete") {
       show("text-green", `Akun ${user.username} dihapus.`);
       await loadAdminUsers();
     } else {
@@ -447,6 +488,7 @@ function bindAdminEvents() {
   if (importBtn) importBtn.onclick = () => importFile.click();
   if (importFile) importFile.onchange = importBackup;
   document.getElementById("admin-users-tbody")?.addEventListener("click", handleUserAction);
+  document.getElementById("admin-users-tbody")?.addEventListener("change", changeUserRole);
 
   const form = document.getElementById("create-user-form");
   if (!form || form.dataset.bound === "1") return;
