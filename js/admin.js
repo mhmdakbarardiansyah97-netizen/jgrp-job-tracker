@@ -175,7 +175,7 @@ function renderAdminUsers() {
           <td>${escapeHtml(email)}</td>
           <td>${isSelf
             ? escapeHtml(u.role || "user")
-            : `<select data-role-id="${escapeHtml(u.id)}">${["user", "recruiter", "admin"].map((r) => `<option value="${r}" ${r === (u.role || "user") ? "selected" : ""}>${r}</option>`).join("")}</select>`}</td>
+            : `<select data-role-id="${escapeHtml(u.id)}">${["user", "recruiter", "company", "admin"].map((r) => `<option value="${r}" ${r === (u.role || "user") ? "selected" : ""}>${r}</option>`).join("")}</select>`}</td>
           <td class="text-green">Aktif</td>
           <td>${escapeHtml(created)}</td>
           <td>${actions}</td>

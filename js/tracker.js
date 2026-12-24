@@ -96,7 +96,7 @@ function setActiveNav(navId) {
 }
 
 function showSection(sectionId) {
-  const ids = ["dashboard-section", "job-section", "weapon-section", "farm-section", "profile-section", "recruit-section", "admin-section"];
+  const ids = ["dashboard-section", "job-section", "weapon-section", "farm-section", "profile-section", "recruit-section", "admin-section", "cash-section", "company-admin-section"];
   ids.forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle("hidden", id !== sectionId);
@@ -128,6 +128,16 @@ function toIsoStrict(rawVal) {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
+// Company pakai tabel sendiri, tampilannya sama dengan Drugs Dealer
+function txTable() {
+  return AppState.activeJob?.company ? "company_transactions" : "transactions";
+}
+
+// beli bibit susulan yang digabung ke folder yang sudah ada
+function isAddBuy(tx) {
+  return tx.tx_type === "buy" && /\[ADD\]/i.test(String(tx.note || ""));
+}
+
 function parseRunMeta(tx) {
   const note = String(tx.note || "");
   const runMatch = note.match(/\[RUN:([^\]]+)\]/i);
@@ -146,11 +156,12 @@ function parseRunMeta(tx) {
     .replace(/\[RUN:[^\]]+\]/gi, "")
     .replace(/\[CLOSED\]/gi, "")
     .replace(/\[Orang\]/gi, "")
+    .replace(/\[ADD\]/gi, "")
     .replace(/\[STRAIN:[^\]]+\]/gi, "")
     .replace(/\[(O\.G Green|Sour Diesel|Blue Dream|Purple Kush|Flame Kush)\]/gi, "")
     .trim();
 
-  return { runKey, strain, cleanNote, toPerson: /\[Orang\]/i.test(note) };
+  return { runKey, strain, cleanNote, toPerson: /\[Orang\]/i.test(note), isAdd: isAddBuy(tx) };
 }
 
 function buildRunNote(runKey, strain, noteRaw) {
@@ -165,7 +176,7 @@ function buildFolders(txList) {
   const folders = new Map();
 
   const buys = (txList || [])
-    .filter((t) => t.tx_type === "buy")
+    .filter((t) => t.tx_type === "buy" && !isAddBuy(t))
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
   for (const b of buys) {
@@ -186,7 +197,7 @@ function buildFolders(txList) {
   }
 
   for (const t of txList || []) {
-    if (t.tx_type === "buy") continue;
+    if (t.tx_type === "buy" && !isAddBuy(t)) continue;
     const { runKey, strain, cleanNote, toPerson } = parseRunMeta(t);
     let target = folders.get(runKey);
 
@@ -211,6 +222,10 @@ function buildFolders(txList) {
     const qty = Number(t.qty || 0);
     const amt = Number(t.amount || 0);
 
+    if (t.tx_type === "buy") {
+      target.bibit += qty;
+      target.modal += amt;
+    }
     if (t.tx_type === "harvest") target.panen += qty;
     if (t.tx_type === "sell") {
       target.jualQty += qty;
@@ -369,7 +384,14 @@ async function selectJob(job) {
 
   const isGrow = job.type === "grow";
   document.getElementById("active-job-title").textContent = job.name;
-  document.getElementById("active-job-subtitle").textContent = isGrow
+  document.getElementById("btn-company-refresh")?.classList.toggle("hidden", !job.company);
+  // buang isi menu sebelumnya, biar tombol lama gak kepencet waktu masih memuat
+  AppState.transactions = [];
+  document.getElementById("folders-container").innerHTML = `<div class="card"><p class="muted">Memuat...</p></div>`;
+
+  document.getElementById("active-job-subtitle").textContent = job.company
+    ? "Data bareng anggota company. Tiap pembelian jadi satu folder."
+    : isGrow
     ? "Tiap pembelian jadi satu folder."
     : "Input pengeluaran & pendapatan Farmer.";
 
@@ -388,15 +410,37 @@ async function selectJob(job) {
   await loadTransactions(job.id);
 }
 
+async function fetchCompanyTx() {
+  // diambil per halaman, biar data lama gak kepotong batas 1000 baris
+  const rows = [];
+  while (true) {
+    const { data, error } = await sb
+      .from("company_transactions")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(rows.length, rows.length + 999);
+    if (error) return { error };
+    if (!data?.length) return { data: rows };
+    rows.push(...data);
+  }
+}
+
 async function loadTransactions(jobId) {
-  const { data, error } = await sb
-    .from("transactions")
-    .select("*")
-    .eq("job_id", jobId)
-    .order("created_at", { ascending: false });
+  const { data, error } = jobId === "company"
+    ? await fetchCompanyTx()
+    : await sb
+        .from("transactions")
+        .select("*")
+        .eq("job_id", jobId)
+        .order("created_at", { ascending: false });
+
+  // keburu pindah menu waktu masih memuat
+  if (AppState.activeJob?.id !== jobId) return;
 
   if (error) {
     console.error("Gagal load transaksi:", error.message);
+    document.getElementById("folders-container").innerHTML = `<div class="card"><p class="text-red">Gagal memuat: ${escapeHtml(error.message)}</p></div>`;
     return;
   }
 
@@ -493,6 +537,8 @@ function renderFolders(folders) {
       const subtitle = f.buyTx
         ? `${titleTime}${f.note ? ` · ${f.strain} #${f.batch}` : ""}`
         : f.note;
+      const isCompany = Boolean(AppState.activeJob?.company);
+      const byBuyer = isCompany && f.buyTx ? ` · by ${f.buyTx.by_name || "-"}` : "";
 
       // stok berjalan, dihitung dari catatan paling lama
       let running = 0;
@@ -500,7 +546,8 @@ function renderFolders(folders) {
       [...f.children]
         .sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || (a.tx_type === "harvest" ? -1 : 1))
         .forEach((c) => {
-          running += c.tx_type === "harvest" ? Number(c.qty || 0) : -Number(c.qty || 0);
+          const sign = c.tx_type === "harvest" ? 1 : c.tx_type === "sell" ? -1 : 0;
+          running += sign * Number(c.qty || 0);
           stockAfter.set(c.id, running);
         });
 
@@ -508,15 +555,18 @@ function renderFolders(folders) {
         .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
         .map((c) => {
           const isSell = c.tx_type === "sell";
+          const isBuy = c.tx_type === "buy";
+          const kind = isBuy ? "Beli Bibit" : isSell ? (c.toPerson ? "Jual Orang" : "Jual") : "Panen";
           return `
             <tr>
               <td>${escapeHtml(formatTxDateTime(c.created_at))}</td>
-              <td><span class="tx-type ${isSell ? "tx-sell" : "tx-harvest"}">${isSell ? (c.toPerson ? "Jual Orang" : "Jual") : "Panen"}</span></td>
+              <td><span class="tx-type ${isBuy ? "tx-buy" : isSell ? "tx-sell" : "tx-harvest"}">${kind}</span></td>
               <td class="num">${Number(c.qty || 0)}</td>
-              <td class="num">${isSell && Number(c.qty) ? fmtExactMoney(c.amount / c.qty) : "-"}</td>
-              <td class="num">${isSell ? fmtExactMoney(c.amount) : "-"}</td>
+              <td class="num">${(isSell || isBuy) && Number(c.qty) ? fmtExactMoney(c.amount / c.qty) : "-"}</td>
+              <td class="num ${isBuy ? "text-red" : ""}">${isSell ? fmtExactMoney(c.amount) : isBuy ? `-${fmtExactMoney(c.amount)}` : "-"}</td>
               <td class="num">${stockAfter.get(c.id)}</td>
               <td>${escapeHtml(c.cleanNote || "-")}</td>
+              ${isCompany ? `<td>${escapeHtml(c.by_name || "-")}</td>` : ""}
               <td><button type="button" class="btn-secondary btn-edit" onclick="startEdit('${escapeHtml(c.id)}')">Edit</button> <button type="button" class="btn-danger-outline" onclick="deleteTx('${escapeHtml(c.id)}')">Hapus</button></td>
             </tr>
           `;
@@ -524,7 +574,17 @@ function renderFolders(folders) {
         .join("");
 
       const subFormHtml =
-        activeSub === "harvest"
+        activeSub === "buy"
+          ? `
+            <form class="compact-row sub-form" onsubmit="submitFolderChild(event, decodeURIComponent('${encodedKey}'), '${escapeHtml(f.strain)}', 'buy')">
+              <input type="number" name="qty" required min="1" step="any" placeholder="Jumlah bibit" />
+              <input type="number" name="amount" required min="0" step="0.01" placeholder="Modal ($0.00)" />
+              <input type="datetime-local" name="date" required value="${nowVal}" />
+              <input type="text" name="note" placeholder="Catatan beli" />
+              <button type="submit" class="btn-primary btn-sm">Simpan Beli</button>
+            </form>
+          `
+          : activeSub === "harvest"
           ? `
             <form class="compact-row sub-form" onsubmit="submitFolderChild(event, decodeURIComponent('${encodedKey}'), '${escapeHtml(f.strain)}', 'harvest')">
               <input type="number" name="qty" required min="1" step="any" placeholder="Hasil panen" />
@@ -562,7 +622,7 @@ function renderFolders(folders) {
             <div class="folder-title-wrap">
               <div>
                 <strong>${escapeHtml(title)}</strong>
-                <div class="folder-date">${escapeHtml(subtitle)}</div>
+                <div class="folder-date">${escapeHtml(subtitle + byBuyer)}</div>
               </div>
               ${status ? `<span class="folder-status ${status.cls}">${status.label}</span>` : ""}
             </div>
@@ -580,6 +640,7 @@ function renderFolders(folders) {
           <div class="folder-body ${isOpen ? "" : "hidden"}">
             <div class="folder-actions">
               ${f.key !== "UNLINKED" && !f.closed ? `
+                <button type="button" class="btn-secondary btn-sm" data-folder-key="${encodedKey}" onclick="openFolderSubFormFromEl(this, 'buy')">+ Beli Bibit</button>
                 <button type="button" class="btn-secondary btn-sm" data-folder-key="${encodedKey}" onclick="openFolderSubFormFromEl(this, 'harvest')">+ Panen</button>
                 <button type="button" class="btn-secondary btn-sm" data-folder-key="${encodedKey}" onclick="openFolderSubFormFromEl(this, 'sell')">+ Jual</button>
                 ${leftover > 0 ? `<button type="button" class="btn-secondary btn-sm" data-folder-key="${encodedKey}" onclick="openFolderSubFormFromEl(this, 'orang')">+ Jual ke Orang</button>` : ""}
@@ -605,11 +666,12 @@ function renderFolders(folders) {
                     <th class="num">Hasil ($)</th>
                     <th class="num">Stok</th>
                     <th>Catatan</th>
+                    ${isCompany ? "<th>By</th>" : ""}
                     <th>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
-                  ${childRows || `<tr><td colspan="8" class="muted">Belum ada panen atau penjualan.</td></tr>`}
+                  ${childRows || `<tr><td colspan="${isCompany ? 9 : 8}" class="muted">Belum ada panen atau penjualan.</td></tr>`}
                 </tbody>
               </table>
             </div>
@@ -625,6 +687,7 @@ function renderFolders(folders) {
 // hapus folder sekalian semua catatan panen & jual di dalamnya
 async function deleteFolder(el) {
   const key = decodeURIComponent(el.dataset.folderKey || "");
+  if (AppState.activeJob?.company) await loadTransactions("company");
   const folder = buildFolders(AppState.transactions).find((f) => f.key === key);
   if (!folder) return;
 
@@ -637,7 +700,7 @@ async function deleteFolder(el) {
   });
   if (!ok) return;
 
-  const { data, error } = await sb.from("transactions").delete().in("id", ids).select();
+  const { data, error } = await sb.from(txTable()).delete().in("id", ids).select();
   if (error || !data?.length) {
     alert("Gagal hapus folder: " + (error?.message || "database menolak hapus."));
     return;
@@ -660,7 +723,7 @@ async function setFolderClosed(el, close) {
 
   const oldNote = String(folder.buyTx.note || "").replace(/\s*\[CLOSED\]/g, "");
   const { data, error } = await sb
-    .from("transactions")
+    .from(txTable())
     .update({ note: close ? `${oldNote} [CLOSED]` : oldNote })
     .eq("id", folder.buyTx.id)
     .select();
@@ -686,16 +749,16 @@ function editFormHtml(folder) {
   const tx = [folder.buyTx, ...folder.children].find((t) => t && String(t.id) === id);
   if (!tx) return "";
 
-  const isBuy = tx.tx_type === "buy";
-  const { cleanNote } = parseRunMeta(tx);
-  const label = isBuy ? "pembelian" : tx.tx_type === "sell" ? "penjualan" : "panen";
-  const money = isBuy || tx.tx_type === "sell";
+  const { cleanNote, isAdd } = parseRunMeta(tx);
+  const isBuy = tx.tx_type === "buy" && !isAdd; // pembelian pertama (nama folder)
+  const label = tx.tx_type === "buy" ? "pembelian" : tx.tx_type === "sell" ? "penjualan" : "panen";
+  const money = tx.tx_type !== "harvest";
 
   return `
     <form class="compact-row sub-form" onsubmit="submitEdit(event, '${escapeHtml(tx.id)}')">
       <div class="edit-title">Edit ${label}</div>
-      <input type="number" name="qty" required min="1" step="any" value="${Number(tx.qty || 0)}" title="${isBuy ? "Bibit" : "Qty"}" />
-      ${money ? `<input type="number" name="amount" required min="0" step="0.01" value="${Number(tx.amount || 0)}" title="${isBuy ? "Modal" : "Hasil jual"} ($)" />` : ""}
+      <input type="number" name="qty" required min="1" step="any" value="${Number(tx.qty || 0)}" title="${tx.tx_type === "buy" ? "Bibit" : "Qty"}" />
+      ${money ? `<input type="number" name="amount" required min="0" step="0.01" value="${Number(tx.amount || 0)}" title="${tx.tx_type === "buy" ? "Modal" : "Hasil jual"} ($)" />` : ""}
       ${isBuy ? "" : `<input type="datetime-local" name="date" required value="${toLocalInput(tx.created_at)}" />`}
       <input type="text" name="note" value="${escapeHtml(cleanNote).replace(/"/g, "&quot;")}" placeholder="${isBuy ? "Nama folder" : "Catatan"}" />
       <button type="submit" class="btn-primary btn-sm">Simpan</button>
@@ -718,7 +781,7 @@ async function submitEdit(event, id) {
   const fields = event.target.elements;
   // tag di dalam note (run, strain, closed) harus tetap ada
   const tags =
-    String(tx.note || "").match(/\[(RUN:[^\]]+|STRAIN:[^\]]+|CLOSED|Orang|O\.G Green|Sour Diesel|Blue Dream|Purple Kush|Flame Kush)\]/gi) || [];
+    String(tx.note || "").match(/\[(RUN:[^\]]+|STRAIN:[^\]]+|CLOSED|Orang|ADD|O\.G Green|Sour Diesel|Blue Dream|Purple Kush|Flame Kush)\]/gi) || [];
   const changes = {
     qty: Number(fields.namedItem("qty").value || 0),
     note: [...tags, fields.namedItem("note").value.trim()].filter(Boolean).join(" "),
@@ -730,7 +793,7 @@ async function submitEdit(event, id) {
   const date = fields.namedItem("date");
   if (date && date.value !== toLocalInput(tx.created_at)) changes.created_at = toIsoStrict(date.value);
 
-  const { data, error } = await sb.from("transactions").update(changes).eq("id", tx.id).select();
+  const { data, error } = await sb.from(txTable()).update(changes).eq("id", tx.id).select();
   if (error || !data?.length) {
     alert("Gagal simpan: " + (error?.message || "database menolak update (cek policy UPDATE tabel transactions)."));
     return;
@@ -810,7 +873,7 @@ async function submitFolderChild(event, runKey, strain, txType) {
 
   const form = event.target;
   const qty = Number(form.elements.qty.value || 0);
-  const amt = txType === "sell" ? Number(Number(form.elements.amount.value || 0).toFixed(2)) : 0;
+  const amt = txType === "harvest" ? 0 : Number(Number(form.elements.amount.value || 0).toFixed(2));
   const createdAt = toIsoStrict(form.elements.date.value);
   const noteRaw = (form.elements.note?.value || "").trim();
 
@@ -823,7 +886,7 @@ async function submitFolderChild(event, runKey, strain, txType) {
     qty,
     amount: amt,
     created_at: createdAt,
-    note: buildRunNote(runKey, strain, noteRaw),
+    note: buildRunNote(runKey, strain, txType === "buy" ? `[ADD] ${noteRaw}` : noteRaw),
   });
 
   if (ok) {
@@ -854,7 +917,7 @@ function renderFarmerTable() {
 
 async function deleteTx(id) {
   if (!(await uiDialog({ title: "Hapus data ini?", message: "Data yang dihapus gak bisa dikembalikan.", okText: "Hapus", danger: true }))) return;
-  const { error } = await sb.from("transactions").delete().eq("id", id);
+  const { error } = await sb.from(txTable()).delete().eq("id", id);
   if (error) {
     alert("Gagal hapus transaksi: " + error.message);
     return;
@@ -871,7 +934,10 @@ function openProfile() {
 }
 
 async function insertTx(payload) {
-  const { error } = await sb.from("transactions").insert(payload);
+  // tabel company gak punya job_id; user_id & nama "by" diisi database
+  const { job_id, user_id, ...shared } = payload;
+  const row = AppState.activeJob?.company ? shared : payload;
+  const { error } = await sb.from(txTable()).insert(row);
   if (error) {
     alert("Gagal simpan: " + error.message);
     return false;
@@ -906,8 +972,12 @@ function bindTrackerEvents() {
     e.preventDefault();
     if (!AppState.activeJob || !AppState.currentUser) return;
 
-    const plantedAt = toIsoStrict(document.getElementById("buy-date").value);
-    if (!plantedAt) return alert("Waktu nanam / beli wajib diisi!");
+    const picked = toIsoStrict(document.getElementById("buy-date").value);
+    if (!picked) return alert("Waktu nanam / beli wajib diisi!");
+    const stamp = new Date(picked);
+    const now = new Date();
+    stamp.setSeconds(now.getSeconds(), now.getMilliseconds());
+    const plantedAt = stamp.toISOString();
 
     const strain = document.getElementById("buy-strain").value;
     const noteRaw = document.getElementById("buy-note").value.trim();

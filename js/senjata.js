@@ -1,15 +1,34 @@
 const WEAPON_TYPES = ["Desert Eagle", "Mp5", "AK47", "Combat Shotgun", "Tec 9", "Mac 10"];
 let weaponRows = [];
 
-async function openWeapons() {
-  setActiveNav("nav-weapons");
+let weaponCompany = false; // true = gudang senjata company
+const weaponTable = () => (weaponCompany ? "company_weapons" : "weapons");
+
+async function openWeapons(company) {
+  weaponCompany = company === true; // dari tombol biasa isinya event, bukan true
+  setActiveNav(weaponCompany ? "nav-company-weapons" : "nav-weapons");
   showSection("weapon-section");
+
+  document.getElementById("weapon-title").textContent = weaponCompany ? `Senjata · ${COMPANY_NAME}` : "Senjata";
+  document.getElementById("weapon-subtitle").textContent = weaponCompany
+    ? "Gudang senjata bareng anggota company."
+    : "Stok dan penjualan senjata per bandar.";
+  document.getElementById("btn-weapon-refresh").classList.toggle("hidden", !weaponCompany);
+  document.getElementById("weapon-search").value = "";
+  document.getElementById("weapon-filter").value = "";
+  // buang isi gudang sebelumnya
+  weaponRows = [];
+  document.getElementById("weapon-stats").innerHTML = "";
+  document.getElementById("weapon-list").innerHTML = `<div class="card"><p class="muted">Memuat...</p></div>`;
+
   await loadWeapons();
 }
 
 async function loadWeapons() {
   const list = document.getElementById("weapon-list");
-  const { data, error } = await sb.from("weapons").select("*").order("created_at", { ascending: true });
+  const table = weaponTable();
+  const { data, error } = await sb.from(table).select("*").order("created_at", { ascending: true });
+  if (table !== weaponTable()) return; // keburu pindah menu
   if (error) {
     list.innerHTML = `<div class="card"><p class="text-red">Gagal load: ${escapeHtml(error.message)}</p></div>`;
     return;
@@ -57,7 +76,7 @@ function renderWeapons() {
             <div class="card weapon-row">
               <div class="weapon-name">
                 <strong>${escapeHtml(w.senjata)}</strong>
-                <div class="folder-date">${escapeHtml(w.bandar)} · ${escapeHtml(w.kondisi)}</div>
+                <div class="folder-date">${escapeHtml(w.bandar)} · ${escapeHtml(w.kondisi)}${weaponCompany ? ` · by ${escapeHtml(w.by_name || "-")}` : ""}</div>
                 ${w.note ? `<div class="folder-date">${escapeHtml(w.note)}</div>` : ""}
               </div>
               <div>
@@ -133,8 +152,8 @@ function openWeaponForm(row) {
     const submit = e.target.querySelector('button[type="submit"]');
     submit.disabled = true;
     const query = row
-      ? sb.from("weapons").update(payload).eq("id", row.id)
-      : sb.from("weapons").insert(payload);
+      ? sb.from(weaponTable()).update(payload).eq("id", row.id)
+      : sb.from(weaponTable()).insert(payload);
     const { error: saveError } = await query;
     if (saveError) {
       submit.disabled = false;
@@ -150,6 +169,7 @@ function openWeaponForm(row) {
 
 document.getElementById("nav-weapons").addEventListener("click", openWeapons);
 document.getElementById("btn-add-weapon").addEventListener("click", () => openWeaponForm());
+document.getElementById("btn-weapon-refresh").addEventListener("click", loadWeapons);
 document.getElementById("weapon-search").addEventListener("input", renderWeapons);
 document.getElementById("weapon-filter").addEventListener("change", renderWeapons);
 document.getElementById("weapon-list").addEventListener("click", async (e) => {
@@ -161,7 +181,7 @@ document.getElementById("weapon-list").addEventListener("click", async (e) => {
 
   const ok = await uiDialog({ title: `Hapus ${row.senjata}?`, message: `Bandar ${row.bandar}. Data gak bisa dikembalikan.`, okText: "Hapus", danger: true });
   if (!ok) return;
-  const { error } = await sb.from("weapons").delete().eq("id", row.id);
+  const { error } = await sb.from(weaponTable()).delete().eq("id", row.id);
   if (error) return alert("Gagal hapus: " + error.message);
   await loadWeapons();
 });

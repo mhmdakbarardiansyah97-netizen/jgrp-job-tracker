@@ -1376,3 +1376,19 @@ th { font-size: 14px; letter-spacing: .04em; }
   .login-list, .login-tagline { display: none; }
   .login-main { padding: 24px; }
 }
+
+/* Company */
+#btn-company-refresh, #btn-weapon-refresh { margin-left: auto; margin-right: 8px; height: 38px; }
+#admin-section table th, #admin-section table td { padding-left: 8px; padding-right: 8px; }
+#admin-users-tbody .btn-sm { padding-left: 9px; padding-right: 9px; }
+#app-view .sidebar .company-group { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 0; margin-top: 4px; border-top: 1px solid var(--border); }
+#app-view .sidebar .company-group.hidden { display: none; }
+#app-view .sidebar .company-label { padding: 0 18px 4px; font-family: "Rajdhani", "Inter", "Segoe UI", sans-serif; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
+.tx-buy { color: #fca5a5; background: rgba(248, 113, 113, 0.14); }
+#cash-section .stats-grid, #cash-section .card { margin-bottom: 14px; }
+#cash-form select { flex: 0 0 140px; }
+#cash-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1150px) { #cash-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+#company-admin-section > .card, #company-admin-section #company-cash-admin { margin-bottom: 14px; }
+#company-admin-section h3 { margin: 0 0 10px; }
+#company-admin-section .company-heading { margin-top: 6px; }

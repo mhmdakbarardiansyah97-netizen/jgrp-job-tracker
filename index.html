@@ -103,6 +103,14 @@
         <button type="button" id="nav-recruit" class="nav-item hidden">Buat Akun</button>
       </nav>
 
+      <div id="company-group" class="company-group hidden">
+        <span id="company-label" class="company-label">Company</span>
+        <button type="button" id="nav-company-cash" class="nav-item">Uang Company</button>
+        <button type="button" id="nav-company-drugs" class="nav-item">Drugs</button>
+        <button type="button" id="nav-company-weapons" class="nav-item">Senjata</button>
+        <button type="button" id="nav-company-admin" class="nav-item">Kelola Company</button>
+      </div>
+
       <div class="admin-group">
         <span class="admin-label">Khusus Admin</span>
         <button type="button" id="btn-admin-panel" class="nav-item hidden">Panel Admin</button>
@@ -137,6 +145,7 @@
             <h2 id="active-job-title">Drugs Dealer</h2>
             <p id="active-job-subtitle" class="muted">Tiap pembelian jadi folder sendiri berisi hasil panen & jual cicil.</p>
           </div>
+          <button type="button" id="btn-company-refresh" class="btn-secondary hidden">Refresh</button>
           <button type="button" id="btn-open-start-buy" class="btn-primary">+ Pembelian</button>
         </div>
 
@@ -220,9 +229,10 @@
         <div class="weapon-sticky">
         <div class="section-header">
           <div>
-            <h2>Senjata</h2>
-            <p class="muted">Stok dan penjualan senjata per bandar.</p>
+            <h2 id="weapon-title">Senjata</h2>
+            <p id="weapon-subtitle" class="muted">Stok dan penjualan senjata per bandar.</p>
           </div>
+          <button type="button" id="btn-weapon-refresh" class="btn-secondary hidden">Refresh</button>
           <button type="button" id="btn-add-weapon" class="btn-primary">+ Tambah</button>
         </div>
         <div id="weapon-stats" class="stats-grid weapon-stats"></div>
@@ -232,6 +242,51 @@
         </div>
         </div>
         <div id="weapon-list" class="weapon-grid"></div>
+      </section>
+
+      <!-- UANG COMPANY -->
+      <section id="cash-section" class="hidden">
+        <div class="section-header">
+          <div>
+            <h2 id="cash-title">Uang Company</h2>
+            <p class="muted">Otomatis dari jual-beli drugs & senjata company, ditambah setor dan tarik.</p>
+          </div>
+          <button type="button" id="btn-cash-refresh" class="btn-secondary">Refresh</button>
+        </div>
+        <div id="cash-stats" class="stats-grid"></div>
+        <div id="cash-list"></div>
+      </section>
+
+      <!-- PANEL ADMIN COMPANY -->
+      <section id="company-admin-section" class="hidden">
+        <div class="section-header">
+          <div>
+            <h2 id="company-admin-title">Kelola Company</h2>
+            <p class="muted">Anggota, setor/tarik, dan rekap input company.</p>
+          </div>
+          <button type="button" id="btn-company-admin-refresh" class="btn-secondary">Refresh</button>
+        </div>
+
+        <div class="card">
+          <h3>Anggota</h3>
+          <div id="company-members"></div>
+        </div>
+
+        <h3 class="company-heading">Setor / Tarik</h3>
+        <div class="card">
+          <form id="cash-form" class="compact-row">
+            <select name="jenis"><option value="setor">Setor</option><option value="tarik">Tarik</option></select>
+            <input type="number" name="amount" required min="0.01" step="0.01" placeholder="Jumlah ($)" />
+            <input type="text" name="note" placeholder="Catatan (buat apa)" />
+            <button type="submit" class="btn-primary">Simpan</button>
+          </form>
+        </div>
+        <div id="company-cash-admin"></div>
+
+        <div class="card">
+          <h3>Rekap per anggota</h3>
+          <div id="company-recap"></div>
+        </div>
       </section>
 
       <!-- FARMER SECTION -->
@@ -316,6 +371,7 @@
             <select id="new-user-role">
               <option value="user">user</option>
               <option value="recruiter">recruiter</option>
+              <option value="company">company</option>
               <option value="admin">admin</option>
             </select>
             <button type="submit" class="btn-primary">Buat Akun</button>
@@ -397,6 +453,7 @@
   <script src="js/theme.js"></script>
   <script src="js/header.js"></script>
   <script src="js/recruit.js"></script>
+  <script src="js/company.js"></script>
   <script src="js/main.js"></script>
   <script>
     // Huruf avatar ngikut username
