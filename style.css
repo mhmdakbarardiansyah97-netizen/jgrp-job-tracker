@@ -1389,6 +1389,29 @@ th { font-size: 14px; letter-spacing: .04em; }
 #cash-form select { flex: 0 0 140px; }
 #cash-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 1150px) { #cash-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-#company-admin-section > .card, #company-admin-section #company-cash-admin { margin-bottom: 14px; }
+#company-admin-section > .card { margin-bottom: 14px; }
 #company-admin-section h3 { margin: 0 0 10px; }
-#company-admin-section .company-heading { margin-top: 6px; }
+
+.company-map-box { overflow: auto; max-height: 75vh; }
+.company-map-box img { display: block; width: 100%; height: auto; cursor: zoom-in; border-radius: 6px; }
+.company-map-box.zoom img { width: 200%; max-width: none; cursor: zoom-out; }
+#company-map-msg:empty { display: none; }
+.cash-history-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+.cash-history-head h3 { margin: 0; }
+#cash-list #cash-filter { width: 180px; }
+.cash-pager { display: flex; justify-content: center; align-items: center; gap: 6px; margin-top: 12px; }
+#cash-list .cash-pager button { width: auto; min-width: 34px; height: 32px; margin: 0; padding: 0 8px; }
+#cash-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 900px) { #cash-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* tabel company punya 9 kolom (ada By) */
+.folder-table.company-table { min-width: 940px; }
+.folder-table.company-table th:nth-child(1) { width: 16%; }
+.folder-table.company-table th:nth-child(2) { width: 12%; }
+.folder-table.company-table th:nth-child(3) { width: 6%; }
+.folder-table.company-table th:nth-child(4) { width: 10%; }
+.folder-table.company-table th:nth-child(5) { width: 11%; }
+.folder-table.company-table th:nth-child(6) { width: 6%; }
+.folder-table.company-table th:nth-child(7) { width: 14%; }
+.folder-table.company-table th:nth-child(8) { width: 9%; }
+.folder-table.company-table th:nth-child(9) { width: 16%; }
+.folder-table.company-table th:nth-child(7), .folder-table.company-table td:nth-child(7) { padding-left: 16px; }

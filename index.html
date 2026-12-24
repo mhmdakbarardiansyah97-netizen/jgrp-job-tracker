@@ -108,6 +108,7 @@
         <button type="button" id="nav-company-cash" class="nav-item">Uang Company</button>
         <button type="button" id="nav-company-drugs" class="nav-item">Drugs</button>
         <button type="button" id="nav-company-weapons" class="nav-item">Senjata</button>
+        <button type="button" id="nav-company-map" class="nav-item">Peta</button>
         <button type="button" id="nav-company-admin" class="nav-item">Kelola Company</button>
       </div>
 
@@ -254,6 +255,14 @@
           <button type="button" id="btn-cash-refresh" class="btn-secondary">Refresh</button>
         </div>
         <div id="cash-stats" class="stats-grid"></div>
+        <div class="card">
+          <form id="cash-form" class="compact-row">
+            <select name="jenis"><option value="setor">Setor</option><option value="tarik">Tarik</option></select>
+            <input type="number" name="amount" required min="0.01" step="0.01" placeholder="Jumlah ($)" />
+            <input type="text" name="note" placeholder="Catatan (buat apa)" />
+            <button type="submit" class="btn-primary">Simpan</button>
+          </form>
+        </div>
         <div id="cash-list"></div>
       </section>
 
@@ -262,7 +271,7 @@
         <div class="section-header">
           <div>
             <h2 id="company-admin-title">Kelola Company</h2>
-            <p class="muted">Anggota, setor/tarik, dan rekap input company.</p>
+            <p class="muted">Anggota, rekap input, dan riwayat hapus company.</p>
           </div>
           <button type="button" id="btn-company-admin-refresh" class="btn-secondary">Refresh</button>
         </div>
@@ -272,20 +281,28 @@
           <div id="company-members"></div>
         </div>
 
-        <h3 class="company-heading">Setor / Tarik</h3>
-        <div class="card">
-          <form id="cash-form" class="compact-row">
-            <select name="jenis"><option value="setor">Setor</option><option value="tarik">Tarik</option></select>
-            <input type="number" name="amount" required min="0.01" step="0.01" placeholder="Jumlah ($)" />
-            <input type="text" name="note" placeholder="Catatan (buat apa)" />
-            <button type="submit" class="btn-primary">Simpan</button>
-          </form>
-        </div>
-        <div id="company-cash-admin"></div>
-
         <div class="card">
           <h3>Rekap per anggota</h3>
           <div id="company-recap"></div>
+        </div>
+
+        <div class="card">
+          <h3>Riwayat hapus</h3>
+          <div id="company-log"></div>
+        </div>
+      </section>
+
+      <!-- PETA COMPANY -->
+      <section id="company-map-section" class="hidden">
+        <div class="section-header">
+          <div>
+            <h2 id="company-map-title">Peta</h2>
+            <p class="muted">Klik gambar buat perbesar atau kecilin.</p>
+          </div>
+        </div>
+        <div class="card">
+          <p id="company-map-msg" class="muted"></p>
+          <div id="company-map-box" class="company-map-box"><img id="company-map-img" class="hidden" alt="Peta company" /></div>
         </div>
       </section>
 

@@ -21,7 +21,7 @@ const FolderUIState = {
 
 function folderStatus(f) {
   if (f.closed) return { label: "Ditutup", cls: "st-closed" };
-  if (f.panen <= 0 && f.jualQty <= 0) return { label: "Belum Panen", cls: "st-wait" };
+  if (f.panen <= 0 && f.jualQty <= 0 && !f.children?.some((c) => moveInfo(c))) return { label: "Belum Panen", cls: "st-wait" };
   if (f.panen - f.jualQty > 0) return { label: "Ada Stok", cls: "st-stock" };
   return { label: "Habis", cls: "st-done" };
 }
@@ -96,7 +96,7 @@ function setActiveNav(navId) {
 }
 
 function showSection(sectionId) {
-  const ids = ["dashboard-section", "job-section", "weapon-section", "farm-section", "profile-section", "recruit-section", "admin-section", "cash-section", "company-admin-section"];
+  const ids = ["dashboard-section", "job-section", "weapon-section", "farm-section", "profile-section", "recruit-section", "admin-section", "cash-section", "company-admin-section", "company-map-section"];
   ids.forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle("hidden", id !== sectionId);
@@ -138,6 +138,18 @@ function isAddBuy(tx) {
   return tx.tx_type === "buy" && /\[ADD\]/i.test(String(tx.note || ""));
 }
 
+// pindah sisa antar folder: dua baris berpasangan dengan kode yang sama
+function moveInfo(tx) {
+  const m = String(tx.note || "").match(/\[PINDAH-(KELUAR|MASUK):(\d+)\]/i);
+  return m ? { out: m[1].toUpperCase() === "KELUAR", code: m[2] } : null;
+}
+function txQty(t) {
+  return (moveInfo(t)?.out ? -1 : 1) * Number(t.qty || 0);
+}
+function folderTitle(f) {
+  return f.note || `${f.strain} #${f.batch}`;
+}
+
 function parseRunMeta(tx) {
   const note = String(tx.note || "");
   const runMatch = note.match(/\[RUN:([^\]]+)\]/i);
@@ -157,6 +169,7 @@ function parseRunMeta(tx) {
     .replace(/\[CLOSED\]/gi, "")
     .replace(/\[Orang\]/gi, "")
     .replace(/\[ADD\]/gi, "")
+    .replace(/\[PINDAH-(KELUAR|MASUK):\d+\]/gi, "")
     .replace(/\[STRAIN:[^\]]+\]/gi, "")
     .replace(/\[(O\.G Green|Sour Diesel|Blue Dream|Purple Kush|Flame Kush)\]/gi, "")
     .trim();
@@ -219,7 +232,7 @@ function buildFolders(txList) {
       target = folders.get("UNLINKED");
     }
 
-    const qty = Number(t.qty || 0);
+    const qty = txQty(t);
     const amt = Number(t.amount || 0);
 
     if (t.tx_type === "buy") {
@@ -314,7 +327,7 @@ async function openDashboard() {
   const drugsJob = AppState.jobs.find((j) => j.name.toLowerCase() === "drugs dealer");
   const drugsTx = drugsJob ? txList.filter((t) => t.job_id === drugsJob.id) : [];
   const total = (type, field) =>
-    drugsTx.filter((t) => t.tx_type === type).reduce((s, t) => s + Number(t[field] || 0), 0);
+    drugsTx.filter((t) => t.tx_type === type).reduce((s, t) => s + (field === "qty" ? txQty(t) : Number(t[field] || 0)), 0);
 
   const modal = total("buy", "amount");
   const income = total("sell", "amount");
@@ -547,7 +560,7 @@ function renderFolders(folders) {
         .sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || (a.tx_type === "harvest" ? -1 : 1))
         .forEach((c) => {
           const sign = c.tx_type === "harvest" ? 1 : c.tx_type === "sell" ? -1 : 0;
-          running += sign * Number(c.qty || 0);
+          running += sign * txQty(c);
           stockAfter.set(c.id, running);
         });
 
@@ -556,25 +569,46 @@ function renderFolders(folders) {
         .map((c) => {
           const isSell = c.tx_type === "sell";
           const isBuy = c.tx_type === "buy";
-          const kind = isBuy ? "Beli Bibit" : isSell ? (c.toPerson ? "Jual Orang" : "Jual") : "Panen";
+          const move = moveInfo(c);
+          const kind = move ? (move.out ? "Pindah Keluar" : "Pindah Masuk")
+            : isBuy ? "Beli Bibit" : isSell ? (c.toPerson ? "Jual Orang" : "Jual") : "Panen";
           return `
             <tr>
               <td>${escapeHtml(formatTxDateTime(c.created_at))}</td>
               <td><span class="tx-type ${isBuy ? "tx-buy" : isSell ? "tx-sell" : "tx-harvest"}">${kind}</span></td>
-              <td class="num">${Number(c.qty || 0)}</td>
+              <td class="num">${txQty(c)}</td>
               <td class="num">${(isSell || isBuy) && Number(c.qty) ? fmtExactMoney(c.amount / c.qty) : "-"}</td>
               <td class="num ${isBuy ? "text-red" : ""}">${isSell ? fmtExactMoney(c.amount) : isBuy ? `-${fmtExactMoney(c.amount)}` : "-"}</td>
               <td class="num">${stockAfter.get(c.id)}</td>
               <td>${escapeHtml(c.cleanNote || "-")}</td>
               ${isCompany ? `<td>${escapeHtml(c.by_name || "-")}</td>` : ""}
-              <td><button type="button" class="btn-secondary btn-edit" onclick="startEdit('${escapeHtml(c.id)}')">Edit</button> <button type="button" class="btn-danger-outline" onclick="deleteTx('${escapeHtml(c.id)}')">Hapus</button></td>
+              <td>${move
+                ? `<button type="button" class="btn-danger-outline" onclick="cancelMove('${move.code}')">Batal Pindah</button>`
+                : `<button type="button" class="btn-secondary btn-edit" onclick="startEdit('${escapeHtml(c.id)}')">Edit</button> <button type="button" class="btn-danger-outline" onclick="deleteTx('${escapeHtml(c.id)}')">Hapus</button>`}</td>
             </tr>
           `;
         })
         .join("");
 
+      // tujuan pindah: folder lain yang belum ditutup, bibitnya sama
+      const targets = f.buyTx
+        ? folders.filter((o) => o.buyTx && o.key !== f.key && !o.closed && o.strain.toLowerCase() === f.strain.toLowerCase())
+        : [];
+
       const subFormHtml =
-        activeSub === "buy"
+        activeSub === "pindah" && leftover > 0 && targets.length
+          ? `
+            <form class="compact-row sub-form" onsubmit="submitMove(event, decodeURIComponent('${encodedKey}'))">
+              <label class="sub-field">Pindah ke<select name="target">${targets
+                .map((o) => `<option value="${escapeHtml(encodeURIComponent(o.key))}">${escapeHtml(`${folderTitle(o)} (${formatTxDateTime(o.buyTx.created_at)})`)}</option>`)
+                .join("")}</select></label>
+              <label class="sub-field">Jumlah<input type="number" name="qty" required min="1" max="${leftover}" step="any" value="${leftover}" /></label>
+              <button type="submit" class="btn-primary btn-sm">Pindahkan</button>
+            </form>
+          `
+          : activeSub === "pindah"
+          ? `<p class="muted sub-form">Belum ada folder ${escapeHtml(f.strain)} lain yang masih buka. Bikin dulu lewat + Pembelian.</p>`
+          : activeSub === "buy"
           ? `
             <form class="compact-row sub-form" onsubmit="submitFolderChild(event, decodeURIComponent('${encodedKey}'), '${escapeHtml(f.strain)}', 'buy')">
               <input type="number" name="qty" required min="1" step="any" placeholder="Jumlah bibit" />
@@ -645,6 +679,7 @@ function renderFolders(folders) {
                 <button type="button" class="btn-secondary btn-sm" data-folder-key="${encodedKey}" onclick="openFolderSubFormFromEl(this, 'sell')">+ Jual</button>
                 ${leftover > 0 ? `<button type="button" class="btn-secondary btn-sm" data-folder-key="${encodedKey}" onclick="openFolderSubFormFromEl(this, 'orang')">+ Jual ke Orang</button>` : ""}
               ` : ""}
+              ${f.buyTx && leftover > 0 ? `<button type="button" class="btn-secondary btn-sm" data-folder-key="${encodedKey}" onclick="openFolderSubFormFromEl(this, 'pindah')">Pindah Sisa</button>` : ""}
               ${f.buyTx ? `<button type="button" class="btn-secondary btn-sm" onclick="startEdit('${escapeHtml(f.buyTx.id)}')">Edit Pembelian</button>` : ""}
               ${f.buyTx ? `<button type="button" class="btn-secondary btn-sm" data-folder-key="${encodedKey}" onclick="setFolderClosed(this, ${!f.closed})">${f.closed ? "Buka Lagi" : "Tutup Folder"}</button>` : ""}
               ${f.buyTx ? `<button type="button" class="btn-danger-outline btn-sm btn-delete-run" data-folder-key="${encodedKey}" onclick="deleteFolder(this)">Hapus Folder</button>` : `<button type="button" class="btn-danger-outline btn-sm btn-delete-run" data-folder-key="${encodedKey}" onclick="deleteFolder(this)">Hapus Semua</button>`}
@@ -656,7 +691,7 @@ function renderFolders(folders) {
             ${f.buyTx ? folderDetailHtml(f, leftover, profit) : ""}
 
             <div class="table-wrap" style="margin-top:10px;">
-              <table class="folder-table">
+              <table class="folder-table ${isCompany ? "company-table" : ""}">
                 <thead>
                   <tr>
                     <th>Waktu</th>
@@ -830,6 +865,56 @@ function openFolderSubFormFromEl(el, type) {
   FolderUIState.activeSubForm.set(key, curr === type ? null : type);
   FolderUIState.editingId = null;
   renderFolders(buildFolders(AppState.transactions));
+}
+
+async function submitMove(event, sourceKey) {
+  event.preventDefault();
+  if (!AppState.activeJob || !AppState.currentUser) return;
+  const form = event.target;
+  const qty = Number(form.elements.qty.value || 0);
+  const targetKey = decodeURIComponent(form.elements.target.value);
+  const submit = form.querySelector('[type="submit"]');
+  submit.disabled = true;
+
+  // ambil data terbaru dulu, biar gak mindahin stok yang sudah dijual orang lain
+  await loadTransactions(AppState.activeJob.id);
+  const folders = buildFolders(AppState.transactions);
+  const source = folders.find((f) => f.key === sourceKey);
+  const target = folders.find((f) => f.key === targetKey);
+  if (!source || !target || target.closed) return alert("Folder sudah berubah, coba ulang.");
+  const leftover = source.panen - source.jualQty;
+  if (!(qty > 0) || qty > leftover) return alert(`Sisa yang bisa dipindah cuma ${leftover}.`);
+
+  const code = String(Date.now());
+  const isCompany = Boolean(AppState.activeJob.company);
+  const row = (folder, tag, text) => ({
+    ...(isCompany ? {} : { job_id: AppState.activeJob.id, user_id: AppState.currentUser.id }),
+    tx_type: "harvest",
+    qty,
+    amount: 0,
+    created_at: new Date().toISOString(),
+    note: buildRunNote(folder.key, folder.strain, `[PINDAH-${tag}:${code}] ${text}`),
+  });
+  // satu insert untuk dua baris: masuk dua-duanya atau gagal dua-duanya
+  const { error } = await sb.from(txTable()).insert([
+    row(source, "KELUAR", `ke ${folderTitle(target)}`),
+    row(target, "MASUK", `dari ${folderTitle(source)}`),
+  ]);
+  if (error) {
+    submit.disabled = false;
+    return alert("Gagal pindah: " + error.message);
+  }
+  FolderUIState.activeSubForm.delete(sourceKey);
+  await loadTransactions(AppState.activeJob.id);
+}
+
+async function cancelMove(code) {
+  const ok = await uiDialog({ title: "Batalkan pindah sisa?", message: "Dua catatannya dihapus, stok balik ke folder asal.", okText: "Batalkan Pindah", danger: true });
+  if (!ok) return;
+  const ids = AppState.transactions.filter((t) => moveInfo(t)?.code === code).map((t) => t.id);
+  const { error } = await sb.from(txTable()).delete().in("id", ids);
+  if (error) return alert("Gagal batal: " + error.message);
+  if (AppState.activeJob) await loadTransactions(AppState.activeJob.id);
 }
 
 function updateOrangTotal(form) {
