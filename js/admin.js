@@ -1,6 +1,17 @@
 const ADMIN_EDGE_FUNCTION = "create-user";
 const EDGE_REQUEST_TIMEOUT_MS = 15000;
 let adminUsers = [];
+const ADMIN_PER_PAGE = 10;
+let adminPage = 0;
+
+// nomor halaman: awal, akhir, dan sekitar halaman sekarang (dipakai juga di company.js)
+function pagerHtml(page, pages) {
+  if (pages < 2) return "";
+  const nums = [...Array(pages).keys()].filter((i) => i === 0 || i === pages - 1 || Math.abs(i - page) <= 1);
+  return `<div class="cash-pager">${nums
+    .map((i, n) => `${n && i - nums[n - 1] > 1 ? '<span class="muted">…</span>' : ""}<button type="button" class="${i === page ? "btn-primary" : "btn-secondary"} btn-sm" data-page="${i}">${i + 1}</button>`)
+    .join("")}</div>`;
+}
 
 function generateRandomPassword(length = 10) {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#";
@@ -129,7 +140,7 @@ async function loadAdminUsers() {
 
   const { data, error } = await sb
     .from("profiles")
-    .select("id, username, role, created_at")
+    .select("id, username, role, is_recruiter, is_company, created_at")
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -146,9 +157,15 @@ function renderAdminUsers() {
   if (!tbody) return;
 
   const keyword = (document.getElementById("admin-search")?.value || "").trim().toLowerCase();
+  const roleFilter = document.getElementById("admin-role-filter")?.value || "";
   const users = adminUsers.filter((u) =>
-    String(u.username || "").toLowerCase().includes(keyword),
+    String(u.username || "").toLowerCase().includes(keyword) && (!roleFilter || roleNames(u).includes(roleFilter)),
   );
+
+  const pages = Math.max(1, Math.ceil(users.length / ADMIN_PER_PAGE));
+  adminPage = Math.min(adminPage, pages - 1);
+  const pager = document.getElementById("admin-pager");
+  if (pager) pager.innerHTML = pagerHtml(adminPage, pages);
 
   if (!users.length) {
     tbody.innerHTML = `<tr><td colspan="6" class="muted">Akun tidak ditemukan.</td></tr>`;
@@ -156,6 +173,7 @@ function renderAdminUsers() {
   }
 
   tbody.innerHTML = users
+    .slice(adminPage * ADMIN_PER_PAGE, (adminPage + 1) * ADMIN_PER_PAGE)
     .map((u) => {
       const cleanUser = String(u.username || "")
         .toLowerCase()
@@ -165,17 +183,12 @@ function renderAdminUsers() {
       const isSelf = u.id === AppState.currentProfile?.id;
       const actions = isSelf
         ? `<span class="muted">Akun kamu</span>`
-        : `<button type="button" class="btn-secondary btn-sm" data-action="view_user" data-id="${escapeHtml(u.id)}">Lihat Data</button>
-           <button type="button" class="btn-secondary btn-sm" data-action="rename" data-id="${escapeHtml(u.id)}">Ganti Nama</button>
-           <button type="button" class="btn-secondary btn-sm" data-action="reset_password" data-id="${escapeHtml(u.id)}">Reset Password</button>
-           <button type="button" class="btn-secondary btn-sm text-red" data-action="delete" data-id="${escapeHtml(u.id)}">Hapus</button>`;
+        : `<button type="button" class="btn-secondary btn-sm" data-manage="${escapeHtml(u.id)}">Atur</button>`;
       return `
         <tr>
           <td>${escapeHtml(u.username || "-")}</td>
           <td>${escapeHtml(email)}</td>
-          <td>${isSelf
-            ? escapeHtml(u.role || "user")
-            : `<select data-role-id="${escapeHtml(u.id)}">${["user", "recruiter", "company", "admin"].map((r) => `<option value="${r}" ${r === (u.role || "user") ? "selected" : ""}>${r}</option>`).join("")}</select>`}</td>
+          <td>${roleNames(u).map((r) => `<span class="role-chip role-${r}">${r}</span>`).join(" ")}</td>
           <td class="text-green">Aktif</td>
           <td>${escapeHtml(created)}</td>
           <td>${actions}</td>
@@ -349,34 +362,72 @@ async function showUserData(user, btn) {
   }
 }
 
-async function changeUserRole(e) {
-  const select = e.target.closest("select[data-role-id]");
-  if (!select) return;
-  const user = adminUsers.find((u) => u.id === select.dataset.roleId);
-  if (!user) return;
+const ROLE_BOXES = [
+  ["admin", "Admin (semua akses)"],
+  ["is_recruiter", "Recruiter (bisa bikin akun)"],
+  ["is_company", "Company (menu Nightfall Co.)"],
+];
 
-  const role = select.value;
-  const ok = await uiDialog({
-    title: `Ubah role ${user.username}?`,
-    message: `Dari "${user.role || "user"}" jadi "${role}".`,
-    okText: "Ubah",
+// satu jendela per akun: centang role + aksi akun
+function openManageDialog(user, btn) {
+  const dlg = document.createElement("dialog");
+  dlg.className = "ui-dialog manage-dialog";
+  const checked = (key) => (key === "admin" ? user.role === "admin" : user[key]) ? "checked" : "";
+  dlg.innerHTML = `
+    <h3></h3>
+    <p class="muted">Role boleh lebih dari satu.</p>
+    <div class="role-boxes">${ROLE_BOXES.map(([key, label]) => `<label><input type="checkbox" data-role="${key}" ${checked(key)} /> ${label}</label>`).join("")}</div>
+    <button type="button" class="btn-primary" data-do="roles">Simpan Role</button>
+    <div class="manage-actions">
+      <button type="button" class="btn-secondary" data-do="view_user">Lihat Data</button>
+      <button type="button" class="btn-secondary" data-do="rename">Ganti Nama</button>
+      <button type="button" class="btn-secondary" data-do="reset_password">Reset Password</button>
+      <button type="button" class="btn-secondary text-red" data-do="delete">Hapus Akun</button>
+    </div>
+    <button type="button" class="btn-secondary" data-do="close">Tutup</button>
+  `;
+  dlg.querySelector("h3").textContent = `Atur ${user.username}`;
+  document.body.appendChild(dlg);
+  dlg.showModal();
+  dlg.addEventListener("close", () => dlg.remove());
+
+  dlg.addEventListener("click", async (e) => {
+    const action = e.target.closest("button[data-do]")?.dataset.do;
+    if (!action) return;
+    const box = (key) => dlg.querySelector(`input[data-role="${key}"]`).checked;
+    const roles = { role: box("admin") ? "admin" : "user", is_recruiter: box("is_recruiter"), is_company: box("is_company") };
+    dlg.close();
+    if (action === "roles") await saveRoles(user, roles);
+    else if (action !== "close") await runUserAction(action, user, btn);
   });
-  if (!ok) return renderAdminUsers();
+}
 
-  select.disabled = true;
-  const { data, error } = await sb.from("profiles").update({ role }).eq("id", user.id).select();
+async function saveRoles(user, roles) {
+  // jadiin atau copot admin itu besar efeknya, tanya dulu
+  if ((roles.role === "admin") !== (user.role === "admin")) {
+    const ok = await uiDialog({
+      title: roles.role === "admin" ? `Jadikan ${user.username} admin?` : `Copot admin ${user.username}?`,
+      message: roles.role === "admin" ? "Admin bisa hapus akun dan lihat semua data." : "Akses Panel Admin-nya hilang.",
+      okText: "Ya",
+      danger: true,
+    });
+    if (!ok) return;
+  }
+  const { data, error } = await sb.from("profiles").update(roles).eq("id", user.id).select();
   if (error || !data?.length) alert("Gagal ubah role: " + (error?.message || "database menolak."));
-  else user.role = role;
+  else Object.assign(user, roles);
   renderAdminUsers();
 }
 
 async function handleUserAction(e) {
-  const btn = e.target.closest("button[data-action]");
+  const btn = e.target.closest("button[data-manage]");
   if (!btn) return;
+  const user = adminUsers.find((u) => u.id === btn.dataset.manage);
+  if (user) openManageDialog(user, btn);
+}
 
-  const { action, id } = btn.dataset;
-  const user = adminUsers.find((u) => u.id === id);
-  if (!user) return;
+async function runUserAction(action, user, btn) {
+  const id = user.id;
   if (action === "view_user") return showUserData(user, btn);
 
   const payload = { action, userId: id };
@@ -480,7 +531,18 @@ function bindAdminEvents() {
     } catch (_) {}
   });
 
-  document.getElementById("admin-search")?.addEventListener("input", renderAdminUsers);
+  // cari / filter berubah: balik ke halaman 1
+  const firstPage = () => {
+    adminPage = 0;
+    renderAdminUsers();
+  };
+  document.getElementById("admin-search")?.addEventListener("input", firstPage);
+  document.getElementById("admin-pager")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-page]");
+    if (!btn) return;
+    adminPage = Number(btn.dataset.page);
+    renderAdminUsers();
+  });
   document.getElementById("btn-backup")?.addEventListener("click", downloadBackup);
   const importFile = document.getElementById("import-file");
   const importBtn = document.getElementById("btn-import");
@@ -488,7 +550,7 @@ function bindAdminEvents() {
   if (importBtn) importBtn.onclick = () => importFile.click();
   if (importFile) importFile.onchange = importBackup;
   document.getElementById("admin-users-tbody")?.addEventListener("click", handleUserAction);
-  document.getElementById("admin-users-tbody")?.addEventListener("change", changeUserRole);
+  document.getElementById("admin-role-filter")?.addEventListener("change", firstPage);
 
   const form = document.getElementById("create-user-form");
   if (!form || form.dataset.bound === "1") return;
@@ -512,13 +574,17 @@ function bindAdminEvents() {
 
     const usernameInput = document.getElementById("new-user-username");
     const passwordInput = document.getElementById("new-user-password");
-    const roleSelect = document.getElementById("new-user-role");
     const resultBox = document.getElementById("admin-create-result");
     const resultMsg = document.getElementById("admin-create-msg");
 
     const username = (usernameInput?.value || "").trim();
     const password = passwordInput?.value || "";
-    const role = roleSelect?.value || "user";
+    const picked = (id) => Boolean(document.getElementById(id)?.checked);
+    const roles = {
+      role: picked("new-role-admin") ? "admin" : "user",
+      is_recruiter: picked("new-role-recruiter"),
+      is_company: picked("new-role-company"),
+    };
 
     if (!username || password.length < 6) {
       resultBox?.classList.remove("hidden");
@@ -538,17 +604,18 @@ function bindAdminEvents() {
     }
 
     try {
-      const created = await invokeCreateUserEdge({ username, password, role });
+      const created = await invokeCreateUserEdge({ username, password, ...roles });
       const cleanUser = username.toLowerCase().replace(/[^a-z0-9._-]/g, "");
       const email = created?.email || `${cleanUser}@jgrp.local`;
 
       if (resultMsg) {
         resultMsg.className = "text-green";
-        resultMsg.textContent = `Akun dibuat — Username: ${username} | Email: ${email} | Password: ${password} | Role: ${role}`;
+        resultMsg.textContent = `Akun dibuat — Username: ${username} | Email: ${email} | Password: ${password} | Role: ${roleNames(roles).join(", ")}`;
       }
 
       if (usernameInput) usernameInput.value = "";
       if (passwordInput) passwordInput.value = "";
+      form.querySelectorAll('input[type="checkbox"]').forEach((box) => (box.checked = false));
       await loadAdminUsers();
 
       // Pastikan tetap di Panel Admin (anti mental ke Dashboard)

@@ -20,8 +20,8 @@
     }
     // jangan await di dalam callback
     setTimeout(async () => {
-      const { data } = await sb.from("profiles").select("role").eq("id", session.user.id).maybeSingle();
-      nav.classList.toggle("hidden", data?.role !== "recruiter");
+      const { data } = await sb.from("profiles").select("is_recruiter").eq("id", session.user.id).maybeSingle();
+      nav.classList.toggle("hidden", !data?.is_recruiter);
     }, 0);
   });
 

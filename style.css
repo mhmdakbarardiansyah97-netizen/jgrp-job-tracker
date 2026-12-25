@@ -1400,7 +1400,7 @@ th { font-size: 14px; letter-spacing: .04em; }
 .cash-history-head h3 { margin: 0; }
 #cash-list #cash-filter { width: 180px; }
 .cash-pager { display: flex; justify-content: center; align-items: center; gap: 6px; margin-top: 12px; }
-#cash-list .cash-pager button { width: auto; min-width: 34px; height: 32px; margin: 0; padding: 0 8px; }
+#app-view .cash-pager button { width: auto; min-width: 34px; height: 32px; margin: 0; padding: 0 8px; }
 #cash-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 900px) { #cash-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* tabel company punya 9 kolom (ada By) */
@@ -1415,3 +1415,40 @@ th { font-size: 14px; letter-spacing: .04em; }
 .folder-table.company-table th:nth-child(8) { width: 9%; }
 .folder-table.company-table th:nth-child(9) { width: 16%; }
 .folder-table.company-table th:nth-child(7), .folder-table.company-table td:nth-child(7) { padding-left: 16px; }
+
+/* Panel Admin: role & atur akun */
+.admin-toolbar { display: flex; gap: 10px; margin: 10px 0; }
+.admin-toolbar input { flex: 1; margin: 0; }
+#app-view #admin-role-filter { width: 180px; margin: 0; }
+.role-chip { display: inline-block; padding: 2px 8px; margin: 1px 0; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; }
+.role-chip.role-admin { color: var(--accent); border-color: var(--accent); }
+.role-boxes { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.role-boxes.inline { flex-direction: row; align-items: center; gap: 14px; margin: 0; }
+.role-boxes label { display: inline-flex; align-items: center; gap: 6px; margin: 0; white-space: nowrap; }
+.role-boxes input[type="checkbox"] { width: auto; height: auto; margin: 0; flex: none; }
+.manage-dialog { width: min(420px, 92vw); }
+.manage-dialog > button { width: 100%; }
+.manage-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0 8px; }
+.admin-fold { margin-top: 16px; }
+.admin-fold summary { cursor: pointer; font-weight: 700; }
+.admin-fold[open] summary { margin-bottom: 12px; }
+#create-user-form .role-boxes input[type="checkbox"] { flex: 0 0 16px !important; width: 16px !important; min-width: 0 !important; height: 16px !important; padding: 0 !important; }
+#create-user-form .role-boxes { flex: 0 0 auto; }
+
+/* biar halaman gak geser waktu scrollbar muncul / hilang */
+html { scrollbar-gutter: stable; }
+/* lebar kolom tetap, gak ikut berubah waktu difilter */
+.admin-table { table-layout: fixed; min-width: 820px; }
+.admin-table th:nth-child(1) { width: 15%; }
+.admin-table th:nth-child(2) { width: 22%; }
+.admin-table th:nth-child(3) { width: 29%; }
+.admin-table th:nth-child(4) { width: 8%; }
+.admin-table th:nth-child(5) { width: 16%; }
+.admin-table th:nth-child(6) { width: 10%; }
+.admin-table td { overflow: hidden; text-overflow: ellipsis; }
+.admin-table td:nth-child(3) { white-space: normal; }
+.admin-fold.admin-create { margin: 0 0 16px; }
+.admin-fold.admin-create[open] summary { margin-bottom: 12px; }
+.log-table td:nth-child(4) { white-space: normal; min-width: 280px; }
+.log-edit { color: var(--accent); }
+#app-view #log-person, #app-view #log-action { width: 180px; margin: 0; }

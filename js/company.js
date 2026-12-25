@@ -17,8 +17,8 @@ const COMPANY_NAME = "Nightfall Co."; // ganti nama company di sini
     }
     // jangan await di dalam callback
     setTimeout(async () => {
-      const { data } = await sb.from("profiles").select("role").eq("id", session.user.id).maybeSingle();
-      group.classList.toggle("hidden", !["company", "admin"].includes(data?.role));
+      const { data } = await sb.from("profiles").select("role, is_company").eq("id", session.user.id).maybeSingle();
+      group.classList.toggle("hidden", !(data?.is_company || data?.role === "admin"));
     }, 0);
   });
 
@@ -39,7 +39,7 @@ const COMPANY_NAME = "Nightfall Co."; // ganti nama company di sini
 })();
 
 // Uang company: saldo = jual - beli (drugs & senjata company) + setor - tarik
-// Setor/tarik ada di Uang Company, anggota & rekap di Kelola Company. Semua yang punya akses bisa pakai.
+// Setor/tarik ada di Uang Company, rekap & jejak aktivitas di Kelola Company (anggota diatur di Panel Admin). Semua yang punya akses bisa pakai.
 let cashRows = [];
 
 async function fetchAllRows(table) {
@@ -96,13 +96,7 @@ function renderLedger() {
   const option = (value, text) => `<option value="${value}" ${ledgerFilter === value ? "selected" : ""}>${text}</option>`;
   const head = `<div class="cash-history-head"><h3>Riwayat keluar masuk</h3>
     <select id="cash-filter">${option("semua", "Semua")}${option("drugs", "Drugs")}${option("senjata", "Senjata")}${option("cash", "Setor / Tarik")}</select></div>`;
-  // nomor halaman: awal, akhir, dan sekitar halaman sekarang
-  const nums = [...Array(pages).keys()].filter((i) => i === 0 || i === pages - 1 || Math.abs(i - ledgerPage) <= 1);
-  const pager = pages > 1
-    ? `<div class="cash-pager">${nums
-        .map((i, n) => `${n && i - nums[n - 1] > 1 ? '<span class="muted">…</span>' : ""}<button type="button" class="${i === ledgerPage ? "btn-primary" : "btn-secondary"} btn-sm" data-page="${i}">${i + 1}</button>`)
-        .join("")}</div>`
-    : "";
+  const pager = pagerHtml(ledgerPage, pages);
   const list = document.getElementById("cash-list");
   if (!shown.length) {
     list.innerHTML = `<div class="card">${head}<p class="muted">Belum ada uang keluar masuk.</p></div>`;
@@ -194,81 +188,126 @@ function recapHtml(drugs, weapons, cash) {
   </table></div>`;
 }
 
-let companyAccounts = [];
+// Jejak aktivitas: diisi database (company_log.sql), di sini cuma ditampilin
+const LOG_PER_PAGE = 10;
+let logGroups = [];
+let logPage = 0;
 
-function membersHtml() {
-  return `<div class="table-wrap"><table>
-    <thead><tr><th>Username</th><th>Status</th><th>Aksi</th></tr></thead>
-    <tbody>${[...companyAccounts]
-      .sort((a, b) => Number(b.role !== "user" && b.role !== "recruiter") - Number(a.role !== "user" && a.role !== "recruiter") || String(a.username).localeCompare(String(b.username)))
-      .map((u) => {
-        const member = u.role === "company";
-        const status = u.role === "admin" ? "Admin (selalu bisa)" : member ? "Anggota" : "Bukan anggota";
-        // anggota biasa gak bisa ubah akun sendiri, admin, atau recruiter
-        const locked =
-          u.role === "admin" ||
-          u.id === AppState.currentUser?.id ||
-          (u.role === "recruiter" && AppState.currentProfile?.role !== "admin");
-        const action = locked
-          ? "-"
-          : `<button type="button" class="${member ? "btn-danger-outline" : "btn-secondary"} btn-sm" data-member="${escapeHtml(u.id)}">${member ? "Keluarkan" : "Masukkan"}</button>`;
-        return `<tr><td>${escapeHtml(u.username || "-")}</td><td class="${member ? "text-green" : "muted"}">${status}</td><td>${action}</td></tr>`;
+const plainNote = (row) => parseRunMeta(row).cleanNote.replace(/^-$/, "");
+
+function rowLabel(source, row) {
+  if (source === "company_weapons") {
+    return `Senjata ${row.senjata} · ${row.bandar} · stok ${row.stock} · terjual ${row.sold} · beli ${fmtExactMoney(row.harga_beli)} · jual ${fmtExactMoney(row.harga_jual)}`;
+  }
+  if (source === "company_cash") {
+    return `${row.jenis === "setor" ? "Setor" : "Tarik"} ${fmtExactMoney(row.amount)}${row.note ? ` · ${row.note}` : ""}`;
+  }
+  const { strain, toPerson } = parseRunMeta(row);
+  const name = row.tx_type === "buy" ? (isAddBuy(row) ? "Tambah Bibit" : "Beli Bibit") : row.tx_type === "sell" ? (toPerson ? "Jual Orang" : "Jual") : "Panen";
+  return `${name} ${strain} · qty ${row.qty}${Number(row.amount) ? ` · ${fmtExactMoney(row.amount)}` : ""}`;
+}
+
+const LOG_FIELDS = {
+  company_transactions: { qty: "qty", amount: "harga", created_at: "tanggal" },
+  company_weapons: { senjata: "senjata", bandar: "bandar", kondisi: "kondisi", stock: "stok", sold: "terjual", dipakai: "dipakai", harga_beli: "beli", harga_jual: "jual", note: "catatan", created_at: "tanggal" },
+  company_cash: { jenis: "jenis", amount: "jumlah", note: "catatan", created_at: "tanggal" },
+};
+
+// "sebelum → sesudah" untuk tiap kolom yang berubah
+function changeText(source, before, after) {
+  const money = ["amount", "harga_beli", "harga_jual"];
+  const show = (key, v) =>
+    key === "created_at" ? formatTxDateTime(v) : money.includes(key) ? fmtExactMoney(v) : String(v ?? "") || "-";
+  const changes = Object.entries(LOG_FIELDS[source])
+    .filter(([key]) => String(before[key] ?? "") !== String(after[key] ?? ""))
+    .map(([key, label]) => `${label} ${show(key, before[key])} → ${show(key, after[key])}`);
+  if (source === "company_transactions") {
+    const closed = (row) => String(row.note || "").includes("[CLOSED]");
+    if (closed(before) !== closed(after)) changes.unshift(closed(after) ? "Tutup folder" : "Buka folder");
+    if (plainNote(before) !== plainNote(after)) changes.push(`catatan ${plainNote(before) || "-"} → ${plainNote(after) || "-"}`);
+  }
+  return changes.join(", ") || "catatan diubah";
+}
+
+function logText(rows) {
+  const { source, action, old_data: first, new_data: after } = rows[0];
+  if (action === "ubah") {
+    return rows.map((r) => `${rowLabel(source, r.old_data)}: ${changeText(source, r.old_data, r.new_data)}`).join("; ");
+  }
+  const isDrugs = source === "company_transactions";
+  if (isDrugs && moveInfo(first)) return `${action === "hapus" ? "Batal pindah" : "Pindah"} sisa ${first.qty}`;
+  const head = isDrugs && action === "hapus" && rows.find((r) => r.old_data.tx_type === "buy" && !isAddBuy(r.old_data));
+  if (head) return `Folder drugs ${parseRunMeta(head.old_data).strain} (${rows.length} catatan, modal ${fmtExactMoney(head.old_data.amount)})`;
+  return rows.map((r) => rowLabel(source, r.old_data)).join("; ");
+}
+
+function renderLog() {
+  const box = document.getElementById("company-log");
+  const person = document.getElementById("log-person").value;
+  const action = document.getElementById("log-action").value;
+  const groups = logGroups.filter(
+    (g) => (!person || (g[0].by_name || "-") === person) && (!action || g[0].action === action),
+  );
+  const pages = Math.max(1, Math.ceil(groups.length / LOG_PER_PAGE));
+  logPage = Math.min(logPage, pages - 1);
+  if (!groups.length) {
+    box.innerHTML = `<p class="muted">Belum ada aktivitas.</p>`;
+    return;
+  }
+  const names = { tambah: ["Tambah", "text-green"], ubah: ["Ubah", "log-edit"], hapus: ["Hapus", "text-red"] };
+  box.innerHTML = `<div class="table-wrap"><table class="log-table">
+    <thead><tr><th>Waktu</th><th>Siapa</th><th>Aksi</th><th>Detail</th></tr></thead>
+    <tbody>${groups
+      .slice(logPage * LOG_PER_PAGE, (logPage + 1) * LOG_PER_PAGE)
+      .map((rows) => {
+        const [text, cls] = names[rows[0].action] || [rows[0].action, ""];
+        // kalau yang diubah/dihapus itu inputan orang lain, kasih tau punya siapa
+        const owners = [...new Set(rows.map((r) => r.old_data.by_name || "-"))].filter((n) => n !== rows[0].by_name);
+        const owner = rows[0].action !== "tambah" && owners.length ? ` <span class="muted">(input ${escapeHtml(owners.join(", "))})</span>` : "";
+        return `<tr>
+          <td>${escapeHtml(formatTxDateTime(rows[0].deleted_at))}</td>
+          <td>${escapeHtml(rows[0].by_name || "-")}</td>
+          <td class="${cls}">${escapeHtml(text)}</td>
+          <td>${escapeHtml(logText(rows))}${owner}</td>
+        </tr>`;
       })
       .join("")}</tbody>
-  </table></div>`;
+  </table></div>${pagerHtml(logPage, pages)}`;
 }
 
-// satu aksi hapus (misal 1 folder = banyak baris) punya waktu yang sama, digabung jadi satu
-function deletedLabel(source, rows) {
-  const first = rows[0].old_data;
-  if (source === "company_weapons") return `Senjata ${first.senjata} · ${first.bandar}`;
-  if (source === "company_cash") return `${first.jenis === "setor" ? "Setor" : "Tarik"} ${fmtExactMoney(first.amount)}`;
-  const items = rows.map((r) => r.old_data);
-  const head = items.find((t) => t.tx_type === "buy" && !isAddBuy(t));
-  if (head) return `Folder drugs ${parseRunMeta(head).strain} (${items.length} catatan, modal ${fmtExactMoney(head.amount)})`;
-  if (moveInfo(first)) return `Batal pindah sisa ${first.qty}`;
-  const name = first.tx_type === "buy" ? "Beli Bibit" : first.tx_type === "sell" ? "Jual" : "Panen";
-  return `${name} ${parseRunMeta(first).strain} · qty ${first.qty}${Number(first.amount) ? ` · ${fmtExactMoney(first.amount)}` : ""}`;
-}
-
-async function loadDeleteLog() {
+async function loadLog() {
   const box = document.getElementById("company-log");
-  const { data, error } = await sb.from("company_log").select("*").order("deleted_at", { ascending: false }).limit(300);
-  if (error) {
+  let rows;
+  try {
+    rows = await fetchAllRows("company_log");
+  } catch (error) {
     box.innerHTML = `<p class="text-red">Gagal memuat: ${escapeHtml(error.message)}</p>`;
     return;
   }
+  // satu aksi (misal hapus 1 folder = banyak baris) punya waktu yang sama, digabung jadi satu
   const groups = new Map();
-  (data || []).forEach((r) => {
-    const key = `${r.deleted_at}|${r.user_id}|${r.source}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(r);
-  });
-  const latest = [...groups.values()].slice(0, 20);
-  box.innerHTML = latest.length
-    ? `<div class="table-wrap"><table>
-        <thead><tr><th>Waktu</th><th>Dihapus oleh</th><th>Yang dihapus</th><th>Input asli</th></tr></thead>
-        <tbody>${latest
-          .map((rows) => `<tr>
-            <td>${escapeHtml(formatTxDateTime(rows[0].deleted_at))}</td>
-            <td>${escapeHtml(rows[0].by_name || "-")}</td>
-            <td>${escapeHtml(deletedLabel(rows[0].source, rows))}</td>
-            <td>${escapeHtml([...new Set(rows.map((r) => r.old_data.by_name || "-"))].join(", "))}</td>
-          </tr>`)
-          .join("")}</tbody>
-      </table></div>`
-    : `<p class="muted">Belum ada yang dihapus.</p>`;
+  rows
+    .map((r) => ({ ...r, action: r.action || "hapus" }))
+    .sort((a, b) => new Date(b.deleted_at) - new Date(a.deleted_at))
+    .forEach((r) => {
+      const key = `${r.deleted_at}|${r.user_id}|${r.source}|${r.action}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(r);
+    });
+  logGroups = [...groups.values()];
+
+  const select = document.getElementById("log-person");
+  const chosen = select.value;
+  const people = [...new Set(rows.map((r) => r.by_name || "-"))].sort();
+  select.innerHTML = `<option value="">Semua orang</option>` + people.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+  select.value = people.includes(chosen) ? chosen : "";
+  logPage = 0;
+  renderLog();
 }
 
 async function loadCompanyAdmin() {
-  loadDeleteLog();
-  const members = document.getElementById("company-members");
+  loadLog();
   const recap = document.getElementById("company-recap");
-
-  const { data, error } = await sb.rpc("company_accounts");
-  companyAccounts = data || [];
-  members.innerHTML = error ? `<p class="text-red">Gagal memuat: ${escapeHtml(error.message)}</p>` : membersHtml();
-
   try {
     const [drugs, weapons, cash] = await Promise.all(
       ["company_transactions", "company_weapons", "company_cash"].map(fetchAllRows),
@@ -277,29 +316,6 @@ async function loadCompanyAdmin() {
   } catch (err) {
     recap.innerHTML = errorCard(err);
   }
-}
-
-// masuk / keluar company = ganti role akunnya
-async function toggleMember(e) {
-  const btn = e.target.closest("button[data-member]");
-  if (!btn) return;
-  const user = companyAccounts.find((u) => u.id === btn.dataset.member);
-  if (!user) return;
-
-  const join = user.role !== "company";
-  const ok = await uiDialog({
-    title: join ? `Masukkan ${user.username} ke company?` : `Keluarkan ${user.username} dari company?`,
-    message: join && user.role === "recruiter"
-      ? "Akun ini recruiter. Kalau dimasukkan, hak recruiter-nya hilang."
-      : join ? "Orangnya perlu refresh halaman." : "Inputan yang sudah ada tetap tersimpan.",
-    okText: join ? "Masukkan" : "Keluarkan",
-    danger: !join,
-  });
-  if (!ok) return;
-
-  const { error } = await sb.rpc("company_set_member", { target: user.id, masuk: join });
-  if (error) return alert("Gagal ubah anggota: " + error.message);
-  await loadCompanyAdmin();
 }
 
 (() => {
@@ -332,7 +348,18 @@ async function toggleMember(e) {
     await loadCompanyAdmin();
   });
   byId("btn-company-admin-refresh").addEventListener("click", loadCompanyAdmin);
-  byId("company-members").addEventListener("click", toggleMember);
+  ["log-person", "log-action"].forEach((id) =>
+    byId(id).addEventListener("change", () => {
+      logPage = 0;
+      renderLog();
+    }),
+  );
+  byId("company-log").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-page]");
+    if (!btn) return;
+    logPage = Number(btn.dataset.page);
+    renderLog();
+  });
 
   byId("cash-form").addEventListener("submit", async (e) => {
     e.preventDefault();

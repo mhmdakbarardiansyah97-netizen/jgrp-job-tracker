@@ -1010,11 +1010,24 @@ async function deleteTx(id) {
   if (AppState.activeJob) await loadTransactions(AppState.activeJob.id);
 }
 
+// daftar role satu akun; "user" kalau gak punya role tambahan
+function roleNames(u) {
+  const names = [];
+  if (u.role === "admin") names.push("admin");
+  if (u.is_recruiter) names.push("recruiter");
+  if (u.is_company) names.push("company");
+  return names.length ? names : ["user"];
+}
+
 function openProfile() {
   setActiveNav(null);
   showSection("profile-section");
   document.getElementById("profile-username").textContent = AppState.currentProfile?.username || "-";
-  document.getElementById("profile-role").textContent = AppState.currentProfile?.role || "user";
+  const profileRole = document.getElementById("profile-role");
+  profileRole.textContent = AppState.currentProfile?.role || "user";
+  // role tambahan diambil terbaru dari database
+  sb.from("profiles").select("role, is_recruiter, is_company").eq("id", AppState.currentUser?.id).maybeSingle()
+    .then(({ data }) => { if (data) profileRole.textContent = roleNames(data).join(", "); });
   document.getElementById("profile-msg").textContent = "";
 }
 

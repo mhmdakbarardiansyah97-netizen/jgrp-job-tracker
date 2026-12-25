@@ -271,14 +271,9 @@
         <div class="section-header">
           <div>
             <h2 id="company-admin-title">Kelola Company</h2>
-            <p class="muted">Anggota, rekap input, dan riwayat hapus company.</p>
+            <p class="muted">Rekap input dan jejak aktivitas company.</p>
           </div>
           <button type="button" id="btn-company-admin-refresh" class="btn-secondary">Refresh</button>
-        </div>
-
-        <div class="card">
-          <h3>Anggota</h3>
-          <div id="company-members"></div>
         </div>
 
         <div class="card">
@@ -287,7 +282,16 @@
         </div>
 
         <div class="card">
-          <h3>Riwayat hapus</h3>
+          <h3>Jejak aktivitas</h3>
+          <div class="admin-toolbar">
+            <select id="log-person"><option value="">Semua orang</option></select>
+            <select id="log-action">
+              <option value="">Semua aksi</option>
+              <option value="tambah">Tambah</option>
+              <option value="ubah">Ubah</option>
+              <option value="hapus">Hapus</option>
+            </select>
+          </div>
           <div id="company-log"></div>
         </div>
       </section>
@@ -379,32 +383,40 @@
           <button type="button" id="btn-back-jobs" class="btn-secondary">Kembali</button>
         </div>
 
-        <div class="card">
-          <h3>Buat Akun</h3>
+        <div id="admin-create-result" class="hidden card" style="margin-bottom: 16px;">
+          <span id="admin-create-msg"></span>
+          <button type="button" id="btn-copy-cred" class="btn-secondary" style="margin-left: 8px;">Copy</button>
+        </div>
+        <details class="card admin-fold admin-create">
+          <summary>Buat Akun</summary>
           <form id="create-user-form" class="compact-row">
             <input type="text" id="new-user-username" required placeholder="Username baru" />
             <input type="text" id="new-user-password" required placeholder="Password" />
             <button type="button" id="btn-gen-pass" class="btn-secondary">Acak</button>
-            <select id="new-user-role">
+            <span class="role-boxes inline">
+              <label><input type="checkbox" id="new-role-recruiter" /> Recruiter</label>
+              <label><input type="checkbox" id="new-role-company" /> Company</label>
+              <label><input type="checkbox" id="new-role-admin" /> Admin</label>
+            </span>
+            <button type="submit" class="btn-primary">Buat Akun</button>
+          </form>
+
+        </details>
+
+        <div class="card">
+          <h3>Daftar Akun</h3>
+          <div class="admin-toolbar">
+            <input type="search" id="admin-search" placeholder="Cari username..." />
+            <select id="admin-role-filter">
+              <option value="">Semua role</option>
               <option value="user">user</option>
               <option value="recruiter">recruiter</option>
               <option value="company">company</option>
               <option value="admin">admin</option>
             </select>
-            <button type="submit" class="btn-primary">Buat Akun</button>
-          </form>
-
-          <div id="admin-create-result" class="hidden" style="margin-top: 12px;">
-            <span id="admin-create-msg"></span>
-            <button type="button" id="btn-copy-cred" class="btn-secondary" style="margin-left: 8px;">Copy</button>
           </div>
-        </div>
-
-        <div class="card" style="margin-top: 16px;">
-          <h3>Daftar Akun</h3>
-          <input type="search" id="admin-search" placeholder="Cari username..." style="margin: 10px 0;" />
           <div class="table-wrap">
-            <table>
+            <table class="admin-table">
               <thead>
                 <tr>
                   <th>Username</th>
@@ -418,18 +430,20 @@
               <tbody id="admin-users-tbody"></tbody>
             </table>
           </div>
+          <div id="admin-pager"></div>
         </div>
 
         <div id="admin-user-data" class="card hidden" style="margin-top: 16px;"></div>
 
-        <div class="card" style="margin-top: 16px;">
-          <h3>Backup Data</h3>
+        <details class="card admin-fold">
+          <summary>Backup Data</summary>
           <p class="muted" style="margin-bottom: 12px;">Semua akun dalam satu file. Simpan di tempat aman.</p>
           <button type="button" id="btn-backup" class="btn-primary">Export Backup</button>
           <button type="button" id="btn-import" class="btn-secondary">Import Backup</button>
           <input type="file" id="import-file" accept=".json,application/json" hidden />
           <p id="backup-msg" style="margin-top: 10px;"></p>
-        </div>
+        </details>
+
       </section>
     </main>
   </div>
