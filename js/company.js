@@ -10,9 +10,6 @@ const COMPANY_NAME = "Nightfall Co."; // ganti nama company di sini
   sb.auth.onAuthStateChange((event, session) => {
     if (!session) {
       group.classList.add("hidden");
-      // jangan tinggalin peta di halaman setelah logout
-      byId("company-map-img").removeAttribute("src");
-      byId("company-map-img").classList.add("hidden");
       return;
     }
     // jangan await di dalam callback
@@ -396,32 +393,4 @@ async function loadCompanyAdmin() {
     if (error || !data?.length) return alert("Gagal hapus: " + (error?.message || "database menolak."));
     await loadCash();
   });
-})();
-
-// Peta: gambarnya disimpan di database (company_peta.sql), jadi cuma anggota yang bisa ambil
-(() => {
-  const byId = (id) => document.getElementById(id);
-  const img = byId("company-map-img");
-  const msg = byId("company-map-msg");
-  byId("company-map-title").textContent = `Peta · ${COMPANY_NAME}`;
-
-  byId("nav-company-map").addEventListener("click", async () => {
-    setActiveNav("nav-company-map");
-    showSection("company-map-section");
-    byId("company-map-box").classList.remove("zoom");
-    msg.textContent = img.getAttribute("src") ? "" : "Memuat...";
-
-    const { data, error } = await sb.from("company_assets").select("data").eq("name", "peta").maybeSingle();
-    if (error || !data) {
-      img.removeAttribute("src");
-      img.classList.add("hidden");
-      msg.textContent = "Gagal memuat peta: " + (error?.message || "belum ada, jalankan company_peta.sql.");
-      return;
-    }
-    img.src = data.data;
-    img.classList.remove("hidden");
-    msg.textContent = "";
-  });
-
-  img.addEventListener("click", () => byId("company-map-box").classList.toggle("zoom"));
 })();

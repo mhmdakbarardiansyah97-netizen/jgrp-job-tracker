@@ -108,7 +108,7 @@
         <button type="button" id="nav-company-cash" class="nav-item">Uang Company</button>
         <button type="button" id="nav-company-drugs" class="nav-item">Drugs</button>
         <button type="button" id="nav-company-weapons" class="nav-item">Senjata</button>
-        <button type="button" id="nav-company-map" class="nav-item">Peta</button>
+        <button type="button" id="nav-company-npc" class="nav-item">Lokasi NPC</button>
         <button type="button" id="nav-company-admin" class="nav-item">Kelola Company</button>
       </div>
 
@@ -296,18 +296,20 @@
         </div>
       </section>
 
-      <!-- PETA COMPANY -->
-      <section id="company-map-section" class="hidden">
+      <!-- LOKASI NPC COMPANY -->
+      <section id="company-npc-section" class="hidden">
         <div class="section-header">
           <div>
-            <h2 id="company-map-title">Peta</h2>
-            <p class="muted">Klik gambar buat perbesar atau kecilin.</p>
+            <h2 id="npc-title">Lokasi NPC</h2>
+            <p class="muted">Klik titik di peta kalau NPC-nya ada. Klik lagi buat batal.</p>
           </div>
+          <div id="npc-status" class="npc-status"></div>
         </div>
-        <div class="card">
-          <p id="company-map-msg" class="muted"></p>
-          <div id="company-map-box" class="company-map-box"><img id="company-map-img" class="hidden" alt="Peta company" /></div>
+        <p id="npc-msg" class="text-red"></p>
+        <div class="npc-map-box">
+          <div id="npc-map" class="npc-map hidden"><img id="npc-img" alt="Peta lokasi NPC" /></div>
         </div>
+        <div id="npc-list" class="npc-list"></div>
       </section>
 
       <!-- FARMER SECTION -->
@@ -485,6 +487,7 @@
   <script src="js/header.js"></script>
   <script src="js/recruit.js"></script>
   <script src="js/company.js"></script>
+  <script src="js/npc.js"></script>
   <script src="js/main.js"></script>
   <script>
     // Huruf avatar ngikut username

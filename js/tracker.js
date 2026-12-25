@@ -96,7 +96,7 @@ function setActiveNav(navId) {
 }
 
 function showSection(sectionId) {
-  const ids = ["dashboard-section", "job-section", "weapon-section", "farm-section", "profile-section", "recruit-section", "admin-section", "cash-section", "company-admin-section", "company-map-section"];
+  const ids = ["dashboard-section", "job-section", "weapon-section", "farm-section", "profile-section", "recruit-section", "admin-section", "cash-section", "company-admin-section", "company-map-section", "company-npc-section"];
   ids.forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle("hidden", id !== sectionId);

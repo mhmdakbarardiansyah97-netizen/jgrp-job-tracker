@@ -1452,3 +1452,21 @@ html { scrollbar-gutter: stable; }
 .log-table td:nth-child(4) { white-space: normal; min-width: 280px; }
 .log-edit { color: var(--accent); }
 #app-view #log-person, #app-view #log-action { width: 180px; margin: 0; }
+
+/* Lokasi NPC */
+.npc-status { font-size: 14px; text-align: right; }
+.npc-status b { display: block; font-size: 22px; color: var(--accent); font-variant-numeric: tabular-nums; }
+#npc-msg:empty { display: none; }
+.npc-map-box { overflow-x: auto; margin-bottom: 14px; }
+.npc-map { position: relative; min-width: 900px; }
+.npc-map img { display: block; width: 100%; height: auto; border-radius: 6px; }
+#app-view .npc-map button.npc-pin { position: absolute; transform: translate(-50%, -50%); width: 24px; height: 24px; min-width: 0; min-height: 0; margin: 0; padding: 0; border-radius: 50%; border: 2px solid #fff; background: #111827; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; cursor: pointer; }
+#app-view .npc-map button.npc-pin.on { width: 34px; height: 34px; font-size: 14px; background: #dc2626; box-shadow: 0 0 0 5px rgba(220, 38, 38, 0.4); z-index: 1; }
+.npc-map.full .npc-pin:not(.on) { opacity: 0.45; }
+.npc-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.npc-row { display: flex; gap: 6px; }
+#app-view .npc-row .npc-item { align-items: center; flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 8px; margin: 0; text-align: left; }
+#app-view .npc-row .npc-item.on { border-color: #dc2626; background: rgba(220, 38, 38, 0.16); }
+.npc-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.npc-item small { color: var(--muted); white-space: nowrap; }
+#app-view .npc-row .npc-rename { flex: 0 0 auto; width: auto; margin: 0; }
