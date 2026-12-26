@@ -101,25 +101,35 @@
     <aside class="sidebar">
 
       <nav class="nav-list">
+        <span class="company-label">Member</span>
         <button type="button" id="nav-dashboard" class="nav-item active">Dashboard</button>
         <button type="button" id="nav-drugs" class="nav-item">Drugs Dealer</button>
         <button type="button" id="nav-weapons" class="nav-item">Senjata</button>
         <button type="button" id="nav-farm" class="nav-item">Farmer</button>
-        <button type="button" id="nav-recruit" class="nav-item hidden">Buat Akun</button>
       </nav>
+
+      <div id="associate-group" class="company-group hidden">
+        <span class="company-label">Associate</span>
+        <button type="button" id="nav-company-npc" class="nav-item">Lokasi NPC</button>
+      </div>
 
       <div id="company-group" class="company-group hidden">
         <span id="company-label" class="company-label">Company</span>
         <button type="button" id="nav-company-cash" class="nav-item">Uang Company</button>
         <button type="button" id="nav-company-drugs" class="nav-item">Drugs</button>
         <button type="button" id="nav-company-weapons" class="nav-item">Senjata</button>
-        <button type="button" id="nav-company-npc" class="nav-item">Lokasi NPC</button>
         <button type="button" id="nav-company-admin" class="nav-item">Kelola Company</button>
       </div>
 
-      <div class="admin-group">
-        <span class="admin-label">Khusus Admin</span>
+      <div id="recruit-group" class="company-group hidden">
+        <span class="company-label">Recruiter</span>
+        <button type="button" id="nav-recruit" class="nav-item">Buat Akun</button>
+      </div>
+
+      <div id="boss-group" class="admin-group hidden">
+        <span class="admin-label">Boss</span>
         <button type="button" id="btn-admin-panel" class="nav-item hidden">Panel Admin</button>
+        <button type="button" id="nav-access" class="nav-item hidden">Hak Akses</button>
       </div>
 
       <div class="sidebar-footer">
@@ -317,6 +327,37 @@
         </div>
         <h3 class="npc-heading">Semua lokasi</h3>
         <div id="npc-list" class="npc-list"></div>
+        <div class="npc-board">
+          <div class="card">
+            <div class="npc-board-head">
+              <h3>Top Scout</h3>
+              <select id="npc-period">
+                <option value="day">Hari ini</option>
+                <option value="week" selected>Minggu ini</option>
+                <option value="all">Semua</option>
+              </select>
+            </div>
+            <div id="npc-top"></div>
+          </div>
+          <div class="card">
+            <h3>Riwayat pin</h3>
+            <div id="npc-history"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- HAK AKSES (Boss) -->
+      <section id="access-section" class="hidden">
+        <div class="section-header">
+          <div>
+            <h2>Hak Akses</h2>
+            <p class="muted">Centang menu yang boleh dibuka tiap role. Boss selalu bisa semua.</p>
+          </div>
+        </div>
+        <div class="card">
+          <div id="access-table"></div>
+          <p id="access-msg"></p>
+        </div>
       </section>
 
       <!-- FARMER SECTION -->
@@ -403,10 +444,11 @@
             <input type="text" id="new-user-password" required placeholder="Password" />
             <button type="button" id="btn-gen-pass" class="btn-secondary">Acak</button>
             <span class="role-boxes inline">
-              <label><input type="checkbox" checked disabled /> User</label>
+              <label><input type="checkbox" checked disabled /> Member</label>
+              <label><input type="checkbox" id="new-role-associate" /> Associate</label>
               <label><input type="checkbox" id="new-role-recruiter" /> Recruiter</label>
-              <label><input type="checkbox" id="new-role-company" /> Company</label>
-              <label><input type="checkbox" id="new-role-admin" /> Admin</label>
+              <label><input type="checkbox" id="new-role-company" /> Nightfall</label>
+              <label><input type="checkbox" id="new-role-admin" /> Boss</label>
             </span>
             <button type="submit" class="btn-primary">Buat Akun</button>
           </form>
@@ -419,10 +461,11 @@
             <input type="search" id="admin-search" placeholder="Cari username..." />
             <select id="admin-role-filter">
               <option value="">Semua role</option>
-              <option value="user">user aja</option>
+              <option value="user">member aja</option>
+              <option value="associate">associate</option>
+              <option value="company">nightfall</option>
               <option value="recruiter">recruiter</option>
-              <option value="company">company</option>
-              <option value="admin">admin</option>
+              <option value="admin">boss</option>
             </select>
           </div>
           <div class="table-wrap">
@@ -493,6 +536,7 @@
   <script src="js/farmer.js"></script>
   <script src="js/theme.js"></script>
   <script src="js/header.js"></script>
+  <script src="js/access.js"></script>
   <script src="js/recruit.js"></script>
   <script src="js/company.js"></script>
   <script src="js/npc.js"></script>

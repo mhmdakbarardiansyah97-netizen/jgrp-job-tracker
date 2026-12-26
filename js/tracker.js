@@ -96,7 +96,7 @@ function setActiveNav(navId) {
 }
 
 function showSection(sectionId) {
-  const ids = ["dashboard-section", "job-section", "weapon-section", "farm-section", "profile-section", "recruit-section", "admin-section", "cash-section", "company-admin-section", "company-map-section", "company-npc-section"];
+  const ids = ["dashboard-section", "job-section", "weapon-section", "farm-section", "profile-section", "recruit-section", "admin-section", "cash-section", "company-admin-section", "company-map-section", "company-npc-section", "access-section"];
   ids.forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle("hidden", id !== sectionId);
@@ -126,6 +126,28 @@ function toIsoStrict(rawVal) {
   if (!rawVal) return null;
   const d = new Date(rawVal);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+// urutan isi folder dari yang paling lama; kalau jamnya sama persis: beli, panen, baru jual
+function compareTx(a, b) {
+  const rank = { buy: 0, harvest: 1, sell: 2 };
+  return (
+    new Date(a.created_at) - new Date(b.created_at) ||
+    rank[a.tx_type] - rank[b.tx_type] ||
+    String(a.id).localeCompare(String(b.id))
+  );
+}
+
+// input jam cuma sampai menit: catatan baru ditaruh sesudah yang udah ada di menit yang sama
+function orderedIso(rawVal, skipId) {
+  const iso = toIsoStrict(rawVal);
+  if (!iso) return null;
+  const start = new Date(iso).getTime();
+  const sameMinute = (AppState.transactions || [])
+    .filter((t) => String(t.id) !== String(skipId))
+    .map((t) => new Date(t.created_at).getTime())
+    .filter((ms) => ms >= start && ms < start + 60000);
+  return sameMinute.length ? new Date(Math.min(Math.max(...sameMinute) + 1, start + 59999)).toISOString() : iso;
 }
 
 // Company pakai tabel sendiri, tampilannya sama dengan Drugs Dealer
@@ -556,16 +578,16 @@ function renderFolders(folders) {
       // stok berjalan, dihitung dari catatan paling lama
       let running = 0;
       const stockAfter = new Map();
-      [...f.children]
-        .sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || (a.tx_type === "harvest" ? -1 : 1))
-        .forEach((c) => {
+      const oldestFirst = [...f.children].sort(compareTx);
+      oldestFirst.forEach((c) => {
           const sign = c.tx_type === "harvest" ? 1 : c.tx_type === "sell" ? -1 : 0;
           running += sign * txQty(c);
           stockAfter.set(c.id, running);
         });
 
-      const childRows = f.children
-        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+      // terbaru paling atas
+      const childRows = [...oldestFirst]
+        .reverse()
         .map((c) => {
           const isSell = c.tx_type === "sell";
           const isBuy = c.tx_type === "buy";
@@ -826,7 +848,7 @@ async function submitEdit(event, id) {
   if (amount) changes.amount = Number(Number(amount.value || 0).toFixed(2));
 
   const date = fields.namedItem("date");
-  if (date && date.value !== toLocalInput(tx.created_at)) changes.created_at = toIsoStrict(date.value);
+  if (date && date.value !== toLocalInput(tx.created_at)) changes.created_at = orderedIso(date.value, tx.id);
 
   const { data, error } = await sb.from(txTable()).update(changes).eq("id", tx.id).select();
   if (error || !data?.length) {
@@ -931,7 +953,7 @@ async function submitOrang(event, runKey, strain) {
   const form = event.target;
   const qty = Number(form.elements.qty.value || 0);
   const price = Number(form.elements.price.value || 0);
-  const createdAt = toIsoStrict(form.elements.date.value);
+  const createdAt = orderedIso(form.elements.date.value);
   if (!createdAt) return alert("Waktu wajib diisi!");
 
   const ok = await insertTx({
@@ -959,7 +981,7 @@ async function submitFolderChild(event, runKey, strain, txType) {
   const form = event.target;
   const qty = Number(form.elements.qty.value || 0);
   const amt = txType === "harvest" ? 0 : Number(Number(form.elements.amount.value || 0).toFixed(2));
-  const createdAt = toIsoStrict(form.elements.date.value);
+  const createdAt = orderedIso(form.elements.date.value);
   const noteRaw = (form.elements.note?.value || "").trim();
 
   if (!createdAt) return alert("Waktu wajib diisi!");
@@ -1016,7 +1038,13 @@ function roleNames(u) {
   if (u.role === "admin") names.push("admin");
   if (u.is_recruiter) names.push("recruiter");
   if (u.is_company) names.push("company");
+  if (u.is_associate) names.push("associate");
   return names;
+}
+
+// nama yang ditampilin; kunci di database tetap yang lama
+function roleLabel(key) {
+  return { user: "member", admin: "boss", company: "nightfall" }[key] || key;
 }
 
 function openProfile() {
@@ -1026,8 +1054,8 @@ function openProfile() {
   const profileRole = document.getElementById("profile-role");
   profileRole.textContent = AppState.currentProfile?.role || "user";
   // role tambahan diambil terbaru dari database
-  sb.from("profiles").select("role, is_recruiter, is_company").eq("id", AppState.currentUser?.id).maybeSingle()
-    .then(({ data }) => { if (data) profileRole.textContent = roleNames(data).join(", "); });
+  sb.from("profiles").select("role, is_recruiter, is_company, is_associate").eq("id", AppState.currentUser?.id).maybeSingle()
+    .then(({ data }) => { if (data) profileRole.textContent = roleNames(data).map(roleLabel).join(", "); });
   document.getElementById("profile-msg").textContent = "";
 }
 

@@ -1559,3 +1559,24 @@ html.screen-small .npc-map-box { max-width: 960px; margin-left: auto; margin-rig
 /* tombol chat gak nutupin isi paling bawah */
 #app-view .main-content { padding-bottom: 72px; }
 html.screen-small #chat-panel { height: min(440px, 70vh / 0.88); }
+
+/* Hak Akses, label sidebar, Top Scout */
+#app-view .nav-list > .company-label { display: block; }
+.access-table th:not(:first-child), .access-table td:not(:first-child) { text-align: center; width: 110px; }
+.access-table input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+#access-msg:empty { display: none; }
+.role-associate { border-color: #38bdf8; }
+.npc-board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 12px; margin-top: 18px; align-items: start; }
+.npc-board h3 { margin: 0 0 10px; }
+.npc-board-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.npc-board-head h3 { margin: 0; }
+#app-view #npc-period { width: auto; margin: 0; }
+.npc-rank { list-style: none; margin: 0; padding: 0; }
+.npc-rank li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.npc-rank li span { width: 24px; text-align: center; }
+.npc-rank li b { flex: 1; overflow-wrap: anywhere; }
+.npc-rank li em { font-style: normal; color: var(--accent); font-weight: 700; }
+.npc-log { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.npc-log small { flex-basis: 100%; color: var(--muted); font-size: 11px; }
+@media (max-width: 900px) { .npc-board { grid-template-columns: 1fr; } }
+#app-view .sidebar .admin-group.hidden { display: none; }

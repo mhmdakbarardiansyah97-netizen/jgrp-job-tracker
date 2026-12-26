@@ -1,23 +1,10 @@
-// Blok menu company di sidebar. Yang boleh baca/tulis dijaga RLS di database (company.sql).
+// Menu company. Muncul/enggaknya diatur access.js, datanya dijaga RLS di database.
 const COMPANY_NAME = "Nightfall Co."; // ganti nama company di sini
 
 (() => {
   const byId = (id) => document.getElementById(id);
-  const group = byId("company-group");
   const refresh = byId("btn-company-refresh");
   byId("company-label").textContent = COMPANY_NAME;
-
-  sb.auth.onAuthStateChange((event, session) => {
-    if (!session) {
-      group.classList.add("hidden");
-      return;
-    }
-    // jangan await di dalam callback
-    setTimeout(async () => {
-      const { data } = await sb.from("profiles").select("role, is_company").eq("id", session.user.id).maybeSingle();
-      group.classList.toggle("hidden", !(data?.is_company || data?.role === "admin"));
-    }, 0);
-  });
 
   byId("nav-company-drugs").addEventListener("click", async () => {
     setActiveNav("nav-company-drugs");

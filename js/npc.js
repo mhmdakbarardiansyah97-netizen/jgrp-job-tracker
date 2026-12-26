@@ -79,6 +79,36 @@
       .join("");
   }
 
+  const PER_PAGE = 10;
+  let histPage = 0;
+  let boardRequest = 0;
+
+  // Top Scout + riwayat: dimuat waktu halaman dibuka dan habis ada perubahan
+  async function loadBoard() {
+    const current = ++boardRequest;
+    const from = histPage * PER_PAGE;
+    const [top, hist] = await Promise.all([
+      sb.rpc("npc_top", { period: byId("npc-period").value }),
+      sb.from("company_npc_pins").select("*", { count: "exact" }).order("created_at", { ascending: false }).range(from, from + PER_PAGE - 1),
+    ]);
+    if (current !== boardRequest) return;
+    const bad = (error) => `<p class="text-red">Gagal memuat: ${escapeHtml(error.message)}</p>`;
+    const medals = ["🥇", "🥈", "🥉"];
+    byId("npc-top").innerHTML = top.error
+      ? bad(top.error)
+      : top.data?.length
+        ? `<ol class="npc-rank">${top.data.map((r, i) => `<li><span>${medals[i] || i + 1}</span><b>${escapeHtml(r.by_name)}</b><em>${Number(r.total)} pin</em></li>`).join("")}</ol>`
+        : `<p class="muted">Belum ada pin.</p>`;
+
+    if (hist.error) return void (byId("npc-history").innerHTML = bad(hist.error));
+    const when = (iso) => new Date(iso).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
+    const name = (id) => spots.find((s) => s.id === Number(id))?.name || `Lokasi ${id}`;
+    byId("npc-history").innerHTML = hist.data?.length
+      ? hist.data.map((p) => `<div class="npc-log"><small>${when(p.created_at)} · ${escapeHtml(p.by_name || "-")}</small><span>${escapeHtml(name(p.spot_id))}</span>${chips(p)}</div>`).join("") +
+        pagerHtml(histPage, Math.ceil((hist.count || 0) / PER_PAGE))
+      : `<p class="muted">Belum ada riwayat.</p>`;
+  }
+
   async function load() {
     const mine = ++request;
     const [list, now] = await Promise.all([
@@ -171,6 +201,7 @@
           ? await table().update({ variants: choice }).eq("id", pin.id).select()
           : await table().insert({ spot_id: id, variants: choice }).select();
     await load();
+    loadBoard();
     busy = false;
     if (error?.code === "23505") fail("Titik ini barusan di-pin orang lain.");
     else if (error) fail("Gagal: " + error.message);
@@ -200,7 +231,7 @@
       shownHour = hourOf(serverNow());
       pins = new Map();
       render();
-      load();
+      load().then(loadBoard);
     } else {
       renderStatus();
       if (ticks % 15 === 0 && !busy) load(); // ambil pin anggota lain
@@ -213,7 +244,9 @@
     setActiveNav("nav-company-npc");
     showSection("company-npc-section");
     stop();
+    histPage = 0;
     await load();
+    loadBoard();
     if (!img.getAttribute("src")) {
       const { data, error } = await sb.from("company_assets").select("data").eq("name", "peta_npc").maybeSingle();
       if (error || !data) return fail("Gagal memuat peta: " + (error?.message || "jalankan company_npc.sql dulu."));
@@ -230,6 +263,13 @@
     const btn = e.target.closest("[data-spot]");
     if (btn) toggle(Number(btn.dataset.spot));
   };
+  byId("npc-period").addEventListener("change", loadBoard);
+  byId("npc-history").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-page]");
+    if (!btn) return;
+    histPage = Number(btn.dataset.page);
+    loadBoard();
+  });
   map.addEventListener("click", onClick);
   byId("npc-list").addEventListener("click", onClick);
   byId("npc-active").addEventListener("click", onClick);
@@ -251,5 +291,7 @@
     map.classList.add("hidden");
     byId("npc-list").innerHTML = "";
     byId("npc-active").innerHTML = "";
+    byId("npc-top").innerHTML = "";
+    byId("npc-history").innerHTML = "";
   });
 })();

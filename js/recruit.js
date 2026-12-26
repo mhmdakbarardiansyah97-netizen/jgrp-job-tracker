@@ -1,4 +1,4 @@
-// Menu "Buat Akun" buat role recruiter. Hak aslinya dicek lagi di Edge Function.
+// Menu "Buat Akun". Muncul/enggaknya diatur access.js, hak aslinya dicek lagi di Edge Function.
 (() => {
   const byId = (id) => document.getElementById(id);
   const nav = byId("nav-recruit");
@@ -13,16 +13,7 @@
   };
 
   sb.auth.onAuthStateChange((event, session) => {
-    if (!session) {
-      nav.classList.add("hidden");
-      say("", "muted");
-      return;
-    }
-    // jangan await di dalam callback
-    setTimeout(async () => {
-      const { data } = await sb.from("profiles").select("is_recruiter").eq("id", session.user.id).maybeSingle();
-      nav.classList.toggle("hidden", !data?.is_recruiter);
-    }, 0);
+    if (!session) say("", "muted");
   });
 
   nav.addEventListener("click", () => {

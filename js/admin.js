@@ -140,7 +140,7 @@ async function loadAdminUsers() {
 
   const { data, error } = await sb
     .from("profiles")
-    .select("id, username, role, is_recruiter, is_company, created_at")
+    .select("id, username, role, is_recruiter, is_company, is_associate, created_at")
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -188,7 +188,7 @@ function renderAdminUsers() {
         <tr>
           <td>${escapeHtml(u.username || "-")}</td>
           <td>${escapeHtml(email)}</td>
-          <td>${roleNames(u).map((r) => `<span class="role-chip role-${r}">${r}</span>`).join(" ")}</td>
+          <td>${roleNames(u).map((r) => `<span class="role-chip role-${r}">${roleLabel(r)}</span>`).join(" ")}</td>
           <td class="text-green">Aktif</td>
           <td>${escapeHtml(created)}</td>
           <td>${actions}</td>
@@ -363,9 +363,10 @@ async function showUserData(user, btn) {
 }
 
 const ROLE_BOXES = [
-  ["admin", "Admin (semua akses)"],
-  ["is_recruiter", "Recruiter (bisa bikin akun)"],
-  ["is_company", "Company (menu Nightfall Co.)"],
+  ["admin", "Boss (semua akses)"],
+  ["is_recruiter", "Recruiter"],
+  ["is_company", "Nightfall"],
+  ["is_associate", "Associate"],
 ];
 
 // satu jendela per akun: centang role + aksi akun
@@ -376,7 +377,7 @@ function openManageDialog(user, btn) {
   dlg.innerHTML = `
     <h3></h3>
     <p class="muted">Role boleh lebih dari satu.</p>
-    <div class="role-boxes"><label><input type="checkbox" checked disabled /> User (semua akun punya)</label>${ROLE_BOXES.map(([key, label]) => `<label><input type="checkbox" data-role="${key}" ${checked(key)} /> ${label}</label>`).join("")}</div>
+    <div class="role-boxes"><label><input type="checkbox" checked disabled /> Member (semua akun punya)</label>${ROLE_BOXES.map(([key, label]) => `<label><input type="checkbox" data-role="${key}" ${checked(key)} /> ${label}</label>`).join("")}</div>
     <button type="button" class="btn-primary" data-do="roles">Simpan Role</button>
     <div class="manage-actions">
       <button type="button" class="btn-secondary" data-do="view_user">Lihat Data</button>
@@ -395,7 +396,7 @@ function openManageDialog(user, btn) {
     const action = e.target.closest("button[data-do]")?.dataset.do;
     if (!action) return;
     const box = (key) => dlg.querySelector(`input[data-role="${key}"]`).checked;
-    const roles = { role: box("admin") ? "admin" : "user", is_recruiter: box("is_recruiter"), is_company: box("is_company") };
+    const roles = { role: box("admin") ? "admin" : "user", is_recruiter: box("is_recruiter"), is_company: box("is_company"), is_associate: box("is_associate") };
     dlg.close();
     if (action === "roles") await saveRoles(user, roles);
     else if (action !== "close") await runUserAction(action, user, btn);
@@ -584,6 +585,7 @@ function bindAdminEvents() {
       role: picked("new-role-admin") ? "admin" : "user",
       is_recruiter: picked("new-role-recruiter"),
       is_company: picked("new-role-company"),
+      is_associate: picked("new-role-associate"),
     };
 
     if (!username || password.length < 6) {
@@ -610,7 +612,7 @@ function bindAdminEvents() {
 
       if (resultMsg) {
         resultMsg.className = "text-green";
-        resultMsg.textContent = `Akun dibuat — Username: ${username} | Email: ${email} | Password: ${password} | Role: ${roleNames(roles).join(", ")}`;
+        resultMsg.textContent = `Akun dibuat — Username: ${username} | Email: ${email} | Password: ${password} | Role: ${roleNames(roles).map(roleLabel).join(", ")}`;
       }
 
       if (usernameInput) usernameInput.value = "";
