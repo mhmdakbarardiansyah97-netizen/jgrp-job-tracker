@@ -85,6 +85,11 @@
               <button type="button" class="theme-dot" data-pick-theme="glacier" aria-pressed="false" title="Glacier" aria-label="Glacier" style="background:#a9d8ee"></button>
             </div>
             <p id="theme-msg" class="muted"></p>
+            <div class="screen-row" role="group" aria-label="Ukuran layar">
+              <span>Layar</span>
+              <button type="button" data-pick-screen="small" aria-pressed="false">1366x768</button>
+              <button type="button" data-pick-screen="large" aria-pressed="false">1920x1080</button>
+            </div>
             <button type="button" id="btn-change-password">Ganti Password</button>
             <button type="button" id="btn-user-profile" hidden></button>
             <button type="button" id="btn-logout">Log out</button>
@@ -301,14 +306,16 @@
         <div class="section-header">
           <div>
             <h2 id="npc-title">Lokasi NPC</h2>
-            <p class="muted">Klik titik di peta kalau NPC-nya ada. Klik lagi buat batal.</p>
+            <p class="muted">Klik titik yang ada NPC-nya, lalu pilih 3 bibitnya. Klik pin merah buat ubah atau hapus.</p>
           </div>
           <div id="npc-status" class="npc-status"></div>
         </div>
         <p id="npc-msg" class="text-red"></p>
+        <div id="npc-active" class="npc-active"></div>
         <div class="npc-map-box">
           <div id="npc-map" class="npc-map hidden"><img id="npc-img" alt="Peta lokasi NPC" /></div>
         </div>
+        <h3 class="npc-heading">Semua lokasi</h3>
         <div id="npc-list" class="npc-list"></div>
       </section>
 
@@ -396,6 +403,7 @@
             <input type="text" id="new-user-password" required placeholder="Password" />
             <button type="button" id="btn-gen-pass" class="btn-secondary">Acak</button>
             <span class="role-boxes inline">
+              <label><input type="checkbox" checked disabled /> User</label>
               <label><input type="checkbox" id="new-role-recruiter" /> Recruiter</label>
               <label><input type="checkbox" id="new-role-company" /> Company</label>
               <label><input type="checkbox" id="new-role-admin" /> Admin</label>
@@ -411,7 +419,7 @@
             <input type="search" id="admin-search" placeholder="Cari username..." />
             <select id="admin-role-filter">
               <option value="">Semua role</option>
-              <option value="user">user</option>
+              <option value="user">user aja</option>
               <option value="recruiter">recruiter</option>
               <option value="company">company</option>
               <option value="admin">admin</option>
@@ -488,6 +496,7 @@
   <script src="js/recruit.js"></script>
   <script src="js/company.js"></script>
   <script src="js/npc.js"></script>
+  <script src="js/chat.js"></script>
   <script src="js/main.js"></script>
   <script>
     // Huruf avatar ngikut username

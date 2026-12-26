@@ -159,7 +159,7 @@ function renderAdminUsers() {
   const keyword = (document.getElementById("admin-search")?.value || "").trim().toLowerCase();
   const roleFilter = document.getElementById("admin-role-filter")?.value || "";
   const users = adminUsers.filter((u) =>
-    String(u.username || "").toLowerCase().includes(keyword) && (!roleFilter || roleNames(u).includes(roleFilter)),
+    String(u.username || "").toLowerCase().includes(keyword) && (!roleFilter || (roleFilter === "user" ? roleNames(u).length === 1 : roleNames(u).includes(roleFilter))),
   );
 
   const pages = Math.max(1, Math.ceil(users.length / ADMIN_PER_PAGE));
@@ -376,7 +376,7 @@ function openManageDialog(user, btn) {
   dlg.innerHTML = `
     <h3></h3>
     <p class="muted">Role boleh lebih dari satu.</p>
-    <div class="role-boxes">${ROLE_BOXES.map(([key, label]) => `<label><input type="checkbox" data-role="${key}" ${checked(key)} /> ${label}</label>`).join("")}</div>
+    <div class="role-boxes"><label><input type="checkbox" checked disabled /> User (semua akun punya)</label>${ROLE_BOXES.map(([key, label]) => `<label><input type="checkbox" data-role="${key}" ${checked(key)} /> ${label}</label>`).join("")}</div>
     <button type="button" class="btn-primary" data-do="roles">Simpan Role</button>
     <div class="manage-actions">
       <button type="button" class="btn-secondary" data-do="view_user">Lihat Data</button>
@@ -615,7 +615,7 @@ function bindAdminEvents() {
 
       if (usernameInput) usernameInput.value = "";
       if (passwordInput) passwordInput.value = "";
-      form.querySelectorAll('input[type="checkbox"]').forEach((box) => (box.checked = false));
+      form.querySelectorAll('input[type="checkbox"]:not(:disabled)').forEach((box) => (box.checked = false));
       await loadAdminUsers();
 
       // Pastikan tetap di Panel Admin (anti mental ke Dashboard)

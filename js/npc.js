@@ -1,6 +1,9 @@
 // Lokasi NPC: 20 titik, maksimal 5 pin per jam. Batas dan jamnya dijaga database (company_npc.sql).
 (() => {
   const NPC_MAX = 5;
+  const NPC_VARIANTS = 3;
+  const SHORT = { "O.G Green": "OG", "Sour Diesel": "Sour", "Blue Dream": "Blue", "Purple Kush": "Purple", "Flame Kush": "Flame" };
+  const COLOR = { "O.G Green": "#22c55e", "Sour Diesel": "#eab308", "Blue Dream": "#3b82f6", "Purple Kush": "#a855f7", "Flame Kush": "#f97316" };
   const byId = (id) => document.getElementById(id);
   const section = byId("company-npc-section");
   const map = byId("npc-map");
@@ -19,34 +22,59 @@
   const hourOf = (ms) => Math.floor(ms / 3600000);
   const clock = (iso) => new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
   const fail = (text) => { byId("npc-msg").textContent = text; };
+  const shortList = (pin) => (pin.variants || []).map((v) => SHORT[v] || v);
+  const chips = (pin) =>
+    shortList(pin).length
+      ? `<span class="npc-tags">${(pin.variants || []).map((v) => `<em style="--c: ${COLOR[v] || "#9ca3af"}">${escapeHtml(SHORT[v] || v)}</em>`).join("")}</span>`
+      : `<small>varian belum dipilih</small>`;
 
   function renderStatus() {
     const left = 3600 - (Math.floor(serverNow() / 1000) % 3600);
     const time = `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
-    byId("npc-status").innerHTML = `<b>${pins.size} / ${NPC_MAX}</b><span class="muted">reset dalam ${time}</span>`;
+    const dots = Array.from({ length: NPC_MAX }, (_, i) => `<i class="${i < pins.size ? "on" : ""}"></i>`).join("");
+    byId("npc-status").innerHTML = `<div class="npc-count"><span class="npc-dots">${dots}</span><b>${pins.size} / ${NPC_MAX}</b></div>
+      <span class="muted">reset dalam <b class="npc-time">${time}</b></span>`;
+  }
+
+  // 5 kotak di atas peta: yang udah ketemu jam ini, urut dari yang di-pin duluan
+  function renderActive() {
+    const found = [...pins.values()].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    byId("npc-active").innerHTML = Array.from({ length: NPC_MAX }, (_, i) => {
+      const pin = found[i];
+      const spot = pin && spots.find((s) => s.id === Number(pin.spot_id));
+      if (!spot) return `<div class="npc-slot empty">Belum ketemu</div>`;
+      return `<button type="button" class="npc-slot" data-spot="${spot.id}" title="Klik buat ubah varian atau hapus">
+        <span class="npc-num">${spot.id}</span>
+        <span class="npc-text"><b>${escapeHtml(spot.name)}</b>${chips(pin)}<small>${escapeHtml(pin.by_name || "-")} · ${clock(pin.created_at)}</small></span>
+      </button>`;
+    }).join("");
   }
 
   function render() {
     renderStatus();
+    renderActive();
     map.classList.toggle("full", pins.size >= NPC_MAX);
     map.querySelectorAll(".npc-pin").forEach((el) => el.remove());
     spots.forEach((s) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = `npc-pin${pins.has(s.id) ? " on" : ""}`;
+      btn.className = `npc-pin${pins.has(s.id) ? " on" : ""}${s.x > 80 ? " left" : ""}`;
       btn.style.left = `${s.x}%`;
       btn.style.top = `${s.y}%`;
       btn.dataset.spot = s.id;
-      btn.title = s.name;
+      const found = pins.get(s.id);
+      // muncul waktu kursor di atas titik
+      btn.dataset.name = found && shortList(found).length ? `${s.name} (${shortList(found).join(", ")})` : s.name;
+      btn.setAttribute("aria-label", s.name);
       btn.textContent = s.id;
       map.appendChild(btn);
     });
     byId("npc-list").innerHTML = spots
       .map((s) => {
         const pin = pins.get(s.id);
-        const info = pin ? `<small>${escapeHtml(pin.by_name || "-")} · ${clock(pin.created_at)}</small>` : "";
-        const rename = isAdmin() ? `<button type="button" class="btn-secondary btn-sm npc-rename" data-rename="${s.id}">Ubah</button>` : "";
-        return `<div class="npc-row"><button type="button" class="btn-secondary npc-item${pin ? " on" : ""}" data-spot="${s.id}"><span>${s.id}. ${escapeHtml(s.name)}</span>${info}</button>${rename}</div>`;
+        const info = pin ? `${chips(pin)}<small>${escapeHtml(pin.by_name || "-")} · ${clock(pin.created_at)}</small>` : "";
+        const rename = isAdmin() ? `<button type="button" class="npc-rename" data-rename="${s.id}" title="Ubah nama" aria-label="Ubah nama">✎</button>` : "";
+        return `<div class="npc-row${pin ? " on" : ""}"><button type="button" class="npc-item" data-spot="${s.id}"><span class="npc-num">${s.id}</span><span class="npc-text"><b>${escapeHtml(s.name)}</b>${info}</span></button>${rename}</div>`;
       })
       .join("");
   }
@@ -68,20 +96,85 @@
     render();
   }
 
+  // jendela pilih varian; hasilnya array varian, "hapus", atau null kalau batal
+  function pickVariants(spot, pin) {
+    const dlg = document.createElement("dialog");
+    dlg.className = "ui-dialog npc-dialog";
+    const chosen = pin?.variants || [];
+    dlg.innerHTML = `
+      <div class="npc-dlg-head">
+        <span class="npc-num">${spot.id}</span>
+        <div><h3></h3><p class="muted">Pilih ${NPC_VARIANTS} bibit yang disediain NPC ini</p></div>
+      </div>
+      <div class="npc-opts">${STRAINS.map((v) => `<label class="npc-opt" style="--c: ${COLOR[v]}"><input type="checkbox" value="${v}" ${chosen.includes(v) ? "checked" : ""} /><i></i><span>${v}</span><b>✓</b></label>`).join("")}</div>
+      <button type="button" class="btn-primary npc-save" data-do="save"></button>
+      <div class="npc-dlg-foot">
+        ${pin ? `<button type="button" class="npc-link danger" data-do="remove">Hapus pin</button>` : ""}
+        <button type="button" class="npc-link" data-do="cancel">Batal</button>
+      </div>
+    `;
+    dlg.querySelector("h3").textContent = spot.name;
+    const boxes = [...dlg.querySelectorAll("input")];
+    const save = dlg.querySelector('[data-do="save"]');
+    const picked = () => boxes.filter((b) => b.checked).map((b) => b.value);
+    const sync = () => {
+      const n = picked().length;
+      boxes.forEach((b) => (b.disabled = !b.checked && n >= NPC_VARIANTS));
+      save.disabled = n !== NPC_VARIANTS;
+      save.textContent = n === NPC_VARIANTS ? "Simpan" : `Pilih ${NPC_VARIANTS - n} lagi`;
+    };
+    dlg.addEventListener("change", sync);
+    sync();
+    document.body.appendChild(dlg);
+    dlg.showModal();
+
+    return new Promise((resolve) => {
+      let result = null;
+      dlg.addEventListener("click", (e) => {
+        const action = e.target.closest("button[data-do]")?.dataset.do;
+        if (!action) return;
+        if (action === "save") result = picked();
+        if (action === "remove") result = "hapus";
+        dlg.close();
+      });
+      dlg.addEventListener("close", () => {
+        dlg.remove();
+        resolve(result);
+      });
+    });
+  }
+
   async function toggle(id) {
     if (busy) return;
+    const spot = spots.find((s) => s.id === id);
     const pin = pins.get(id);
-    if (!pin && pins.size >= NPC_MAX) return fail(`Jam ini udah ${NPC_MAX} NPC. Klik titik yang merah kalau mau batalin salah satu.`);
+    if (!spot) return;
+    if (!pin && pins.size >= NPC_MAX) return fail(`Jam ini udah ${NPC_MAX} NPC. Hapus salah satu pin merah dulu.`);
+    const hour = hourOf(serverNow());
     busy = true;
-    // .select() biar ketahuan kalau database diam-diam menolak hapus
-    const { data, error } = pin
-      ? await sb.from("company_npc_pins").delete().eq("id", pin.id).select()
-      : await sb.from("company_npc_pins").insert({ spot_id: id }).select();
+    const choice = await pickVariants(spot, pin);
+    if (choice === null) {
+      busy = false;
+      return;
+    }
+    if (hourOf(serverNow()) !== hour) {
+      await load();
+      busy = false;
+      return fail("Jamnya udah ganti, pin lagi ya.");
+    }
+    // .select() biar ketahuan kalau database diam-diam menolak
+    const table = () => sb.from("company_npc_pins");
+    const { data, error } =
+      choice === "hapus"
+        ? await table().delete().eq("id", pin.id).select()
+        : pin
+          ? await table().update({ variants: choice }).eq("id", pin.id).select()
+          : await table().insert({ spot_id: id, variants: choice }).select();
     await load();
     busy = false;
-    // 23505 = titiknya barusan di-pin orang lain, cukup ditampilin
-    if (error && error.code !== "23505") fail("Gagal: " + error.message);
-    else if (!error && pin && !data?.length) fail("Pin-nya udah gak ada.");
+    if (error?.code === "23505") fail("Titik ini barusan di-pin orang lain.");
+    else if (error) fail("Gagal: " + error.message);
+    else if (!data?.length) fail("Pin-nya udah gak ada.");
   }
 
   async function rename(id) {
@@ -139,6 +232,17 @@
   };
   map.addEventListener("click", onClick);
   byId("npc-list").addEventListener("click", onClick);
+  byId("npc-active").addEventListener("click", onClick);
+
+  // arahin kursor ke daftar: titiknya nyala di peta
+  const highlight = (e, on) => {
+    const id = e.target.closest("[data-spot]")?.dataset.spot;
+    if (id) map.querySelector(`[data-spot="${id}"]`)?.classList.toggle("hl", on);
+  };
+  ["npc-list", "npc-active"].forEach((el) => {
+    byId(el).addEventListener("mouseover", (e) => highlight(e, true));
+    byId(el).addEventListener("mouseout", (e) => highlight(e, false));
+  });
 
   sb.auth.onAuthStateChange((event, session) => {
     if (session) return;
@@ -146,5 +250,6 @@
     img.removeAttribute("src");
     map.classList.add("hidden");
     byId("npc-list").innerHTML = "";
+    byId("npc-active").innerHTML = "";
   });
 })();

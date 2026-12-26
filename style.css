@@ -1454,19 +1454,108 @@ html { scrollbar-gutter: stable; }
 #app-view #log-person, #app-view #log-action { width: 180px; margin: 0; }
 
 /* Lokasi NPC */
-.npc-status { font-size: 14px; text-align: right; }
-.npc-status b { display: block; font-size: 22px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.npc-status { text-align: right; font-size: 13px; }
+.npc-count { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.npc-count b { font-size: 22px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.npc-dots { display: inline-flex; gap: 5px; }
+.npc-dots i { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--muted); }
+.npc-dots i.on { background: #dc2626; border-color: #dc2626; }
+.npc-time { color: var(--text, #fff); font-variant-numeric: tabular-nums; }
 #npc-msg:empty { display: none; }
-.npc-map-box { overflow-x: auto; margin-bottom: 14px; }
-.npc-map { position: relative; min-width: 900px; }
-.npc-map img { display: block; width: 100%; height: auto; border-radius: 6px; }
-#app-view .npc-map button.npc-pin { position: absolute; transform: translate(-50%, -50%); width: 24px; height: 24px; min-width: 0; min-height: 0; margin: 0; padding: 0; border-radius: 50%; border: 2px solid #fff; background: #111827; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; cursor: pointer; }
-#app-view .npc-map button.npc-pin.on { width: 34px; height: 34px; font-size: 14px; background: #dc2626; box-shadow: 0 0 0 5px rgba(220, 38, 38, 0.4); z-index: 1; }
-.npc-map.full .npc-pin:not(.on) { opacity: 0.45; }
-.npc-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
-.npc-row { display: flex; gap: 6px; }
-#app-view .npc-row .npc-item { align-items: center; flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 8px; margin: 0; text-align: left; }
-#app-view .npc-row .npc-item.on { border-color: #dc2626; background: rgba(220, 38, 38, 0.16); }
-.npc-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.npc-item small { color: var(--muted); white-space: nowrap; }
-#app-view .npc-row .npc-rename { flex: 0 0 auto; width: auto; margin: 0; }
+
+.npc-num { flex: 0 0 26px; height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--panel-2); border: 1px solid var(--border); font-size: 12px; font-weight: 700; }
+.npc-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; overflow-wrap: anywhere; }
+.npc-text b { font-size: 13px; font-weight: 600; }
+.npc-text small { font-size: 11px; font-weight: 400; color: var(--muted); }
+
+.npc-active { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+#app-view .npc-active .npc-slot { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 58px; margin: 0; padding: 8px 10px; text-align: left; border-radius: 10px; border: 1px solid #dc2626; background: rgba(220, 38, 38, 0.13); color: inherit; cursor: pointer; }
+#app-view .npc-active .npc-slot.empty { justify-content: center; border: 1px dashed var(--border); background: transparent; color: var(--muted); font-size: 12px; cursor: default; }
+.npc-slot .npc-num, .npc-row.on .npc-num { background: #dc2626; border-color: #dc2626; color: #fff; }
+
+.npc-map-box { overflow-x: auto; margin-bottom: 18px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+.npc-map { position: relative; min-width: 860px; }
+.npc-map img { display: block; width: 100%; height: auto; border-radius: 8px; }
+#app-view .npc-map button.npc-pin { position: absolute; transform: translate(-50%, -50%); width: 22px; height: 22px; min-width: 0; min-height: 0; margin: 0; padding: 0; border-radius: 50%; border: 2px solid #fff; background: #111827; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; cursor: pointer; }
+#app-view .npc-map button.npc-pin.on { width: 30px; height: 30px; font-size: 13px; background: #dc2626; box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.4); z-index: 1; }
+.npc-map.full .npc-pin:not(.on) { opacity: 0.55; }
+#app-view .npc-map button.npc-pin:hover, #app-view .npc-map button.npc-pin.hl { opacity: 1; z-index: 3; box-shadow: 0 0 0 5px rgba(250, 204, 21, 0.85); }
+.npc-pin:hover::after, .npc-pin.hl::after { content: attr(data-name); position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); padding: 4px 9px; border-radius: 6px; background: #0b0d12; color: #fff; font-size: 12px; white-space: nowrap; pointer-events: none; }
+.npc-pin.left:hover::after, .npc-pin.left.hl::after { left: auto; right: 0; transform: none; }
+
+#app-view .npc-heading { margin: 0 0 8px; font-size: 14px; }
+.npc-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.npc-row { display: flex; align-items: center; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+.npc-row:hover { border-color: var(--muted); }
+.npc-row.on { border-color: #dc2626; background: rgba(220, 38, 38, 0.13); }
+#app-view .npc-row .npc-item { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: 9px; width: auto; min-height: 48px; margin: 0; padding: 7px 4px 7px 10px; border: 0; background: transparent; box-shadow: none; color: inherit; text-align: left; cursor: pointer; }
+#app-view .npc-row .npc-rename { flex: 0 0 32px; width: 32px; min-height: 32px; margin: 0 4px 0 0; padding: 0; border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--muted); font-size: 15px; cursor: pointer; }
+#app-view .npc-row .npc-rename:hover { background: var(--panel-2); color: var(--accent); }
+@media (max-width: 900px) { .npc-active { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* varian bibit di pin NPC */
+.npc-tags { display: flex; flex-wrap: wrap; gap: 3px; margin: 2px 0; }
+.npc-tags em { font-style: normal; font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--border); }
+
+/* Ukuran layar (pilihan di menu profil) */
+.screen-row { display: flex; align-items: center; gap: 6px; padding: 6px 0; font-size: 12px; }
+.screen-row span { margin-right: auto; }
+#app-view .screen-row button { width: auto; margin: 0; padding: 3px 8px; font-size: 11px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+#app-view .screen-row button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+html.screen-small { zoom: 0.88; }
+/* tinggi layar ikut kena zoom, jadi dibagi balik */
+html.screen-small #app-view .sidebar { height: calc(100vh / 0.88 - 58px); }
+html.screen-small .auth-container, html.screen-small .app-layout { min-height: calc(100vh / 0.88); }
+/* di layar kecil peta dipersempit biar muat satu layar */
+html.screen-small .npc-map-box { max-width: 960px; margin-left: auto; margin-right: auto; }
+
+/* jendela pilih bibit */
+.npc-dialog { width: min(360px, 92vw); padding: 20px; border-radius: 16px; }
+.npc-dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
+.npc-dlg-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.npc-dlg-head .npc-num { flex-basis: 38px; height: 38px; font-size: 15px; background: #dc2626; border-color: #dc2626; color: #fff; }
+.npc-dlg-head h3 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.npc-dlg-head p { margin: 2px 0 0; font-size: 12px; }
+.npc-opts { display: flex; flex-direction: column; gap: 7px; margin-bottom: 14px; }
+.npc-dialog label.npc-opt { position: relative; display: flex; align-items: center; gap: 11px; margin: 0; padding: 11px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); font-size: 14px; font-weight: 600; cursor: pointer; }
+.npc-dialog .npc-opt input { position: absolute; left: 12px; top: 50%; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.npc-opt i { width: 11px; height: 11px; border-radius: 50%; background: var(--c); }
+.npc-opt span { flex: 1; }
+.npc-opt b { width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 2px solid var(--border); color: transparent; font-size: 12px; }
+.npc-dialog label.npc-opt:hover { border-color: var(--c); }
+.npc-dialog label.npc-opt:has(input:checked) { border-color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
+.npc-opt input:checked ~ b { background: var(--c); border-color: var(--c); color: #0b0d12; }
+.npc-dialog label.npc-opt:has(input:focus-visible) { outline: 2px solid var(--c); outline-offset: 2px; }
+.npc-dialog label.npc-opt:has(input:disabled) { opacity: 0.4; cursor: default; border-color: var(--border); }
+.npc-dialog .npc-save { width: 100%; min-height: 42px; margin: 0; }
+.npc-dialog .npc-save:disabled { background: var(--panel-2); border-color: var(--border); color: var(--muted); cursor: default; }
+.npc-dlg-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
+.npc-dialog .npc-dlg-foot .npc-link.danger { margin-right: auto; }
+.npc-dialog .npc-link { width: auto; margin: 0; padding: 6px 4px; border: 0; background: transparent; box-shadow: none; color: var(--muted); font-size: 13px; cursor: pointer; }
+.npc-dialog .npc-link.danger { color: #f87171; }
+.npc-tags em { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); }
+
+/* Chat */
+#chat-root { position: fixed; right: 16px; bottom: 16px; z-index: 30; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+#chat-root.hidden, #chat-root .hidden { display: none; }
+#chat-root #chat-toggle { display: flex; align-items: center; gap: 8px; width: auto; margin: 0; padding: 10px 16px; border-radius: 999px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45); }
+#chat-badge { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 11px; }
+#chat-panel { display: flex; flex-direction: column; width: min(330px, calc(100vw - 32px)); height: min(440px, 70vh); border: 1px solid var(--border); border-radius: 14px; background: var(--panel); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55); overflow: hidden; }
+.chat-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.chat-head > div { display: flex; flex-direction: column; margin-right: auto; }
+.chat-head small { font-size: 11px; color: var(--muted); }
+#chat-root .chat-head button { width: auto; margin: 0; padding: 4px 8px; border: 0; background: transparent; box-shadow: none; color: var(--muted); font-size: 12px; cursor: pointer; }
+#chat-root .chat-head #chat-clear { color: #f87171; }
+#chat-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.chat-msg { align-self: flex-start; max-width: 85%; padding: 6px 10px; border-radius: 10px; background: var(--panel-2); font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; flex-shrink: 0; }
+.chat-msg small { display: block; font-size: 11px; font-weight: 700; color: var(--accent); }
+.chat-msg.mine { align-self: flex-end; background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.chat-empty { margin: auto; color: var(--muted); font-size: 13px; }
+#chat-error { margin: 0; padding: 0 12px; color: #f87171; font-size: 12px; }
+#chat-error:empty { display: none; }
+#chat-form { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
+#chat-root #chat-input { flex: 1; min-width: 0; width: auto; margin: 0; }
+#chat-root #chat-form button { width: auto; margin: 0; }
+/* tombol chat gak nutupin isi paling bawah */
+#app-view .main-content { padding-bottom: 72px; }
+html.screen-small #chat-panel { height: min(440px, 70vh / 0.88); }

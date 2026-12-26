@@ -35,3 +35,27 @@ sb.auth.onAuthStateChange((event, session) => {
     }, 0);
   }
 });
+
+// Ukuran tampilan: disimpan di perangkat ini (bukan di akun), karena tiap layar beda
+function applyScreen(name) {
+  const screenSize = name === "small" || name === "large" ? name : window.screen.width <= 1440 ? "small" : "large";
+  document.documentElement.classList.toggle("screen-small", screenSize === "small");
+  document.querySelectorAll("[data-pick-screen]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.pickScreen === screenSize));
+  });
+}
+
+document.querySelectorAll("[data-pick-screen]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    try {
+      localStorage.setItem("jgrp-screen", btn.dataset.pickScreen);
+    } catch (_) {}
+    applyScreen(btn.dataset.pickScreen);
+  });
+});
+
+let savedScreen = null;
+try {
+  savedScreen = localStorage.getItem("jgrp-screen");
+} catch (_) {}
+applyScreen(savedScreen);

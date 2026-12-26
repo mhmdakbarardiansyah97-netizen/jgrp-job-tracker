@@ -47,7 +47,7 @@ function uiDialog({ title, message = "", inputValue, okText = "OK", danger = fal
     <form method="dialog">
       <h3></h3>
       <p class="muted"></p>
-      ${inputValue !== undefined ? `<div class="ui-dialog-field"><input type="text" minlength="6" required autocomplete="off" placeholder="Password baru" />${generate ? `<button type="button" class="btn-secondary" data-generate>Acak</button>` : ""}</div>` : ""}
+      ${inputValue !== undefined ? `<div class="ui-dialog-field"><input type="text" ${generate ? 'minlength="6" placeholder="Password baru"' : ""} required autocomplete="off" />${generate ? `<button type="button" class="btn-secondary" data-generate>Acak</button>` : ""}</div>` : ""}
       <div class="ui-dialog-actions">
         <button value="ok" class="${danger ? "btn-danger-solid" : "btn-primary"}"></button>
         <button value="cancel" class="btn-secondary" formnovalidate>Batal</button>
@@ -1012,11 +1012,11 @@ async function deleteTx(id) {
 
 // daftar role satu akun; "user" kalau gak punya role tambahan
 function roleNames(u) {
-  const names = [];
+  const names = ["user"]; // semua akun punya akses user, role lain cuma tambahan
   if (u.role === "admin") names.push("admin");
   if (u.is_recruiter) names.push("recruiter");
   if (u.is_company) names.push("company");
-  return names.length ? names : ["user"];
+  return names;
 }
 
 function openProfile() {
