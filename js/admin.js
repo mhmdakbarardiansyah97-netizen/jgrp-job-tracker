@@ -1,6 +1,8 @@
 const ADMIN_EDGE_FUNCTION = "create-user";
 const EDGE_REQUEST_TIMEOUT_MS = 15000;
 let adminUsers = [];
+let adminCreators = new Map(); // user_id -> pembuatnya
+let adminCreatorsError = false;
 const ADMIN_PER_PAGE = 10;
 let adminPage = 0;
 
@@ -149,7 +151,31 @@ async function loadAdminUsers() {
   }
 
   adminUsers = data || [];
+  const creators = await sb.from("account_creators").select("user_id, by_id, by_name");
+  adminCreatorsError = !!creators.error;
+  adminCreators = new Map((creators.data || []).map((c) => [c.user_id, c]));
+  fillCreatorFilter();
   renderAdminUsers();
+}
+
+// nama pembuat yang sekarang (ikut kalau diganti nama); kalau akunnya udah dihapus, pakai nama lama
+function creatorName(userId) {
+  const c = adminCreators.get(userId);
+  if (!c) return "";
+  return adminUsers.find((u) => u.id === c.by_id)?.username || c.by_name;
+}
+
+function fillCreatorFilter() {
+  const select = document.getElementById("admin-creator-filter");
+  if (!select) return;
+  const chosen = select.value;
+  const names = [...new Set([...adminCreators.keys()].map(creatorName))].sort((a, b) => a.localeCompare(b));
+  select.innerHTML =
+    `<option value="">Semua pembuat</option>` +
+    names.map((n) => `<option value="by:${escapeHtml(n)}">oleh ${escapeHtml(n)}</option>`).join("") +
+    `<option value="none">Tidak tercatat</option>`;
+  select.value = chosen;
+  if (select.selectedIndex < 0) select.value = "";
 }
 
 function renderAdminUsers() {
@@ -158,7 +184,10 @@ function renderAdminUsers() {
 
   const keyword = (document.getElementById("admin-search")?.value || "").trim().toLowerCase();
   const roleFilter = document.getElementById("admin-role-filter")?.value || "";
-  const users = adminUsers.filter((u) =>
+  const creatorFilter = document.getElementById("admin-creator-filter")?.value || "";
+  const byCreator = (u) =>
+    !creatorFilter || (creatorFilter === "none" ? !creatorName(u.id) : `by:${creatorName(u.id)}` === creatorFilter);
+  const users = adminUsers.filter((u) => byCreator(u) &&
     String(u.username || "").toLowerCase().includes(keyword) && (!roleFilter || (roleFilter === "user" ? roleNames(u).length === 1 : roleNames(u).includes(roleFilter))),
   );
 
@@ -190,7 +219,7 @@ function renderAdminUsers() {
           <td>${escapeHtml(email)}</td>
           <td>${roleNames(u).map((r) => `<span class="role-chip role-${r}">${roleLabel(r)}</span>`).join(" ")}</td>
           <td class="text-green">Aktif</td>
-          <td>${escapeHtml(created)}</td>
+          <td>${escapeHtml(created)}<small class="made-by">${adminCreatorsError ? "pembuat gagal dimuat" : creatorName(u.id) ? `oleh <b>${escapeHtml(creatorName(u.id))}</b>` : "pembuat tidak tercatat"}</small></td>
           <td>${actions}</td>
         </tr>
       `;
@@ -552,6 +581,7 @@ function bindAdminEvents() {
   if (importFile) importFile.onchange = importBackup;
   document.getElementById("admin-users-tbody")?.addEventListener("click", handleUserAction);
   document.getElementById("admin-role-filter")?.addEventListener("change", firstPage);
+  document.getElementById("admin-creator-filter")?.addEventListener("change", firstPage);
 
   const form = document.getElementById("create-user-form");
   if (!form || form.dataset.bound === "1") return;

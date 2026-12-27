@@ -63,7 +63,7 @@ function farmWeekName(monday) {
   const end = new Date(monday);
   end.setDate(end.getDate() + 6);
   const f = (d) => new Date(d).toLocaleDateString("id-ID", { day: "numeric", month: "short" });
-  return `Week ${Math.floor(days / 7) + 1} (${f(monday)} - ${f(end)})`;
+  return `Minggu ${Math.floor(days / 7) + 1} · ${thursday.getFullYear()} (${f(monday)} - ${f(end)})`;
 }
 function farmScope() {
   if (farmWeek === "all") return farmRows;

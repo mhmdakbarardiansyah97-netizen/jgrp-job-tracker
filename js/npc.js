@@ -83,10 +83,47 @@
   let histPage = 0;
   let boardRequest = 0;
 
+  // minggu ISO (Senin-Minggu, 1-53) dalam jam WIB; monday = waktu Senin 00.00 sebagai UTC
+  const DAY = 86400000;
+  function mondayOf(ms) {
+    const d = new Date(ms + 7 * 3600000);
+    d.setUTCHours(0, 0, 0, 0);
+    return d.getTime() - ((d.getUTCDay() + 6) % 7) * DAY;
+  }
+  function weekName(monday) {
+    const thursday = new Date(monday + 3 * DAY);
+    const year = thursday.getUTCFullYear();
+    const week = Math.floor((thursday - Date.UTC(year, 0, 1)) / DAY / 7) + 1;
+    const f = (ms) => new Date(ms).toLocaleDateString("id-ID", { day: "numeric", month: "short", timeZone: "UTC" });
+    return `Minggu ${week} · ${year} (${f(monday)} - ${f(monday + 6 * DAY)})`;
+  }
+
+  // pilihan: hari ini, minggu ini, minggu-minggu lama sejak pin pertama, semua
+  function fillPeriods(firstPin) {
+    const select = byId("npc-period");
+    const chosen = select.value;
+    const current = mondayOf(serverNow());
+    const past = [];
+    if (firstPin) {
+      for (let m = current - 7 * DAY; m >= mondayOf(new Date(firstPin).getTime()); m -= 7 * DAY) past.push(m);
+    }
+    const option = (value, text) => `<option value="${value}">${text}</option>`;
+    select.innerHTML =
+      option("day", "Hari ini") +
+      option("week", `${weekName(current)} · sekarang`) +
+      past.map((m) => option(new Date(m).toISOString().slice(0, 10), weekName(m))).join("") +
+      option("all", "Semua");
+    select.value = chosen;
+    if (select.selectedIndex < 0) select.value = "week";
+  }
+
   // Top Scout + riwayat: dimuat waktu halaman dibuka dan habis ada perubahan
   async function loadBoard() {
     const current = ++boardRequest;
     const from = histPage * PER_PAGE;
+    const first = await sb.from("company_npc_pins").select("created_at").order("created_at").limit(1);
+    if (current !== boardRequest) return;
+    fillPeriods(first.data?.[0]?.created_at);
     const [top, hist] = await Promise.all([
       sb.rpc("npc_top", { period: byId("npc-period").value }),
       sb.from("company_npc_pins").select("*", { count: "exact" }).order("created_at", { ascending: false }).range(from, from + PER_PAGE - 1),
@@ -134,7 +171,7 @@
     dlg.innerHTML = `
       <div class="npc-dlg-head">
         <span class="npc-num">${spot.id}</span>
-        <div><h3></h3><p class="muted">Pilih ${NPC_VARIANTS} bibit yang disediain NPC ini</p></div>
+        <div><h3></h3><p class="muted">Bibit NPC ini (opsional, maks. ${NPC_VARIANTS})</p></div>
       </div>
       <div class="npc-opts">${STRAINS.map((v) => `<label class="npc-opt" style="--c: ${COLOR[v]}"><input type="checkbox" value="${v}" ${chosen.includes(v) ? "checked" : ""} /><i></i><span>${v}</span><b>✓</b></label>`).join("")}</div>
       <button type="button" class="btn-primary npc-save" data-do="save"></button>
@@ -150,8 +187,7 @@
     const sync = () => {
       const n = picked().length;
       boxes.forEach((b) => (b.disabled = !b.checked && n >= NPC_VARIANTS));
-      save.disabled = n !== NPC_VARIANTS;
-      save.textContent = n === NPC_VARIANTS ? "Simpan" : `Pilih ${NPC_VARIANTS - n} lagi`;
+      save.textContent = "Simpan";
     };
     dlg.addEventListener("change", sync);
     sync();
